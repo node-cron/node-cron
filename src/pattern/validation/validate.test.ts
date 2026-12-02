@@ -83,7 +83,7 @@ describe('pattern-validation', function() {
         });
 
         it('still accepts inverted ranges inside the field, and 7 as Sunday', function() {
-            ['50-10 * * * *', '0 22-2 * * *', '0 0 28-2 * *', '0 0 * 11-2 *', '0 0 * * 7-2', '0 0 * * 6-0', '0 0 * * sat-mon']
+            ['50-10 * * * *', '0 22-2 * * *', '0 0 28-2 * *', '0 0 * 11-2 *', '0 0 * * 7-2', '0 0 * * 7-0', '0 0 * * 6-0', '0 0 * * sat-mon']
                 .forEach((expr) => expect(() => validate(expr), expr).not.toThrow());
         });
     });
