@@ -51,6 +51,20 @@ describe('BackgroundScheduledTask', function() {
       expect(task.getNextRun()?.getTime()).toBe(nextMinute.getTime());
       await task.destroy();
     });
+
+    it('returns null once the task is destroyed', async function(){
+      const task = new BackgroundScheduledTask('* * * * *', './test-assets/dummy-task.js');
+      fakeChildProcess.send.mockImplementation((msg: any)=>{
+        if (msg.command === 'task:destroy') task.emitter.emit('task:destroyed');
+        else task.emitter.emit('task:started');
+      });
+
+      await task.start();
+      await task.destroy();
+
+      expect(task.getStatus()).toBe('destroyed');
+      expect(task.getNextRun()).toBeNull();
+    });
   });
 
   describe('start', () => {
