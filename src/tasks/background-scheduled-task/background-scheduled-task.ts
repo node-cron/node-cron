@@ -583,6 +583,11 @@ function deserializeError(str: string) {
   // Create the right kind of Error (TypeError, RangeError, etc.)
   const Err = globalThis[data.name] || Error;
   const err = new Err(data.message);
+  // Some constructors (AggregateError, SuppressedError) do not take the
+  // message as their first argument, so set it explicitly.
+  if (typeof data.message === 'string') {
+    err.message = data.message;
+  }
 
   if (data.stack) {
     err.stack = data.stack;

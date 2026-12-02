@@ -1412,6 +1412,63 @@ describe('BackgroundScheduledTask', function() {
       expect(err.code).toBe('APP_ERR');
       await task.destroy();
     });
+
+    it('keeps the message of an AggregateError', async function () {
+      const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
+      fakeChildProcess.send.mockImplementation((msg: any) => {
+        if (msg.command === 'task:start') task.emitter.emit('task:started');
+        if (msg.command === 'task:destroy') task.emitter.emit('task:destroyed');
+      });
+      await task.start();
+
+      const serialized = JSON.stringify({ name: 'AggregateError', message: 'All promises were rejected', stack: '', errors: [] });
+      const failPromise = new Promise<any>(resolve => {
+        task.on('execution:failed', (ctx) => resolve(ctx.execution?.error));
+      });
+
+      fakeChildProcess.emit('message', {
+        event: 'execution:failed',
+        jsonError: serialized,
+        context: {
+          date: new Date().toISOString(),
+          execution: { id: 'e3', reason: 'scheduled', hasError: true }
+        }
+      });
+
+      const err = await failPromise;
+      expect(err).toBeInstanceOf(AggregateError);
+      expect(err.message).toBe('All promises were rejected');
+      expect(err.errors).toEqual([]);
+      await task.destroy();
+    });
+
+    it('keeps an empty message when the serialized error has none', async function () {
+      const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
+      fakeChildProcess.send.mockImplementation((msg: any) => {
+        if (msg.command === 'task:start') task.emitter.emit('task:started');
+        if (msg.command === 'task:destroy') task.emitter.emit('task:destroyed');
+      });
+      await task.start();
+
+      const failPromise = new Promise<any>(resolve => {
+        task.on('execution:failed', (ctx) => resolve(ctx.execution?.error));
+      });
+
+      fakeChildProcess.emit('message', {
+        event: 'execution:failed',
+        jsonError: JSON.stringify({ code: 'NO_MESSAGE' }),
+        context: {
+          date: new Date().toISOString(),
+          execution: { id: 'e4', reason: 'scheduled', hasError: true }
+        }
+      });
+
+      const err = await failPromise;
+      expect(err).toBeInstanceOf(Error);
+      expect(err.message).toBe('');
+      expect(err.code).toBe('NO_MESSAGE');
+      await task.destroy();
+    });
   });
 
   describe('createContext', function () {
