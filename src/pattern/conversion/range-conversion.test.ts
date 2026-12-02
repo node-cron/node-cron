@@ -98,6 +98,11 @@ describe('range-conversion', function() {
         expect(weekdays).toEqual([0, 1, 2]);
     });
 
+    it('should read the weekday range 7-0 (Sunday to Sunday) as Sunday only', function() {
+        const weekdays = conversion(['0', '0', '0', '1', '1', '7-0'])[5].split(',').map(Number);
+        expect(weekdays).toEqual([0]);
+    });
+
     it('should leave a non-positive step untouched (no infinite loop)', function() {
         expect(conversion(['1-5/0'])[0]).toBe('1-5/0');
     });
