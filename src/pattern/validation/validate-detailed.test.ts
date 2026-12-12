@@ -1,4 +1,4 @@
-import { parse, validateDetailed } from './pattern-validation';
+import validate, { parse, validateDetailed } from './pattern-validation';
 
 describe('validateDetailed', function () {
   it('returns valid with the decomposed fields for a valid expression', function () {
@@ -178,5 +178,33 @@ describe('parse', function () {
 
   it('throws with a useful message for an invalid expression', function () {
     expect(() => parse('0 0 99 * * *')).toThrow(/99 is a invalid expression for hour/);
+  });
+});
+
+describe('rejects malformed tokens containing an asterisk', function () {
+  const invalidCases: Array<[string, string]> = [
+    ['1* * * * * *', 'second'],
+    ['1* * * * *', 'minute'],
+    ['0* * * * *', 'minute'],
+    ['1*/5 * * * *', 'minute'],
+    ['0 1* * * *', 'hour'],
+    ['0 0 2* * *', 'dayOfMonth'],
+    ['0 0 * 1* *', 'month'],
+    ['0 0 * jan* *', 'month'],
+    ['0 0 * * 0*', 'dayOfWeek'],
+    ['0 0 * * sun*', 'dayOfWeek'],
+    ['1-5,2* * * * *', 'minute'],
+    ['*/2,1*/5 * * * *', 'minute'],
+    ['*/0 * * * *', 'minute'],
+    ['*/ * * * *', 'minute'],
+    ['** * * * *', 'minute'],
+  ];
+
+  it.each(invalidCases)('rejects "%s" in %s', function (expr, field) {
+    expect(() => validate(expr)).toThrow(/invalid expression/);
+    const result = validateDetailed(expr);
+    expect(result.valid).toBe(false);
+    expect(result.errors[0].field).toBe(field);
+    expect(() => parse(expr)).toThrow(/invalid expression/);
   });
 });
