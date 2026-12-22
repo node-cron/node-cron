@@ -150,6 +150,9 @@ export function bind(){
           if (process.send) process.send({ event: 'daemon:error', jsonError: serializeError(error) });
         }
         return task;
+    case 'task:resume':
+      if(task) task.start();
+      return task;
     case 'task:stop':
       if(task) task.stop();
       return task;
