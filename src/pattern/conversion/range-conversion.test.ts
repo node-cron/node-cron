@@ -89,4 +89,16 @@ describe('range-conversion', function() {
     it('should leave a non-positive step untouched (no infinite loop)', function() {
         expect(conversion(['1-5/0'])[0]).toBe('1-5/0');
     });
+
+    it('should leave an out-of-bounds range unexpanded for validation to reject', function() {
+        // Kept small enough to fail quickly, not exhaust memory, if the bounds
+        // check is ever lost.
+        const expressions = ['0-60', '0-60', '0-24', '0-31', '1-13', '0-8'];
+        expect(conversion([...expressions])).toEqual(expressions.map((range) => `${range}/1`));
+    });
+
+    it('should expand a full weekday range that ends in 7 (Sunday alias)', function() {
+        const expressions = ['0', '0', '0', '1', '1', '1-7'];
+        expect(conversion(expressions)[5]).toBe('1,2,3,4,5,6,7');
+    });
 });
