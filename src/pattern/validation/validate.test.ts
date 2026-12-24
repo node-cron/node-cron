@@ -94,4 +94,21 @@ describe('pattern-validation', function() {
             expect(() => validate('@every_second')).toThrow();
         });
     });
+
+    describe('out-of-bounds ranges', function() {
+        it('reports the original range', function() {
+            expect(() => validate('0-1000 * * * *')).toThrow('0-1000 is a invalid expression for minute');
+            expect(validateDetailed('* * 1-1000 * *').errors).toEqual([
+                { field: 'dayOfMonth', value: '1-1000', message: '1-1000 is a invalid expression for day of month' },
+            ]);
+        });
+
+        it('rejects an out-of-bounds end even when the step skips it', function() {
+            expect(() => validate('0-60/7 * * * *')).toThrow('0-60/7 is a invalid expression for minute');
+        });
+
+        it.each(['0-7', '1-7', '5-7'])('accepts weekday range %s', function(range) {
+            expect(() => validate(`* * * * ${range}`)).not.toThrow();
+        });
+    });
 });
