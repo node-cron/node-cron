@@ -24,4 +24,16 @@ describe('asterisk-to-range-conversion', function() {
         const expression = conversion(expressions).join(' ');
         expect(expression).toBe('0-59,0-59/15 0-59 0-23 1-31 1-12 0-6');
     });
+
+    it('leaves malformed tokens containing an asterisk untouched', function() {
+        const expressions = '1* 1*/5 2* 1*,2 1* 0*'.split(' ');
+        const expression = conversion(expressions).join(' ');
+        expect(expression).toBe('1* 1*/5 2* 1*,2 1* 0*');
+    });
+
+    it('still expands valid wildcard tokens alongside malformed ones in a comma list', function() {
+        const expressions = '*,1* */2,1*/5 * * * *'.split(' ');
+        const expression = conversion(expressions).join(' ');
+        expect(expression).toBe('0-59,1* 0-59/2,1*/5 0-23 1-31 1-12 0-6');
+    });
 });
