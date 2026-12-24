@@ -408,6 +408,27 @@ describe('BackgroundScheduledTask', function() {
       expect(task.lastRun()?.error?.message).toMatch(/daemon exited unexpectedly/);
     });
 
+    it.each([false, true])('rejects all pending execute() calls on daemon exit (runs started: %s)', async (started) => {
+      const task = await startedTask();
+      if (started) {
+        fakeChildProcess.send.mockImplementation(({ executionId }) => {
+          task.emitter.emit('execution:started', { execution: { id: executionId, reason: 'invoked' } });
+        });
+      }
+
+      const rejected = vi.fn();
+      task.execute().catch(rejected);
+      task.execute().catch(rejected);
+      fakeChildProcess.emit('exit', 1, null);
+      // Flush the rejection handlers without waiting on a promise that may hang.
+      await Promise.resolve();
+
+      expect(rejected).toHaveBeenCalledTimes(2);
+      expect(rejected.mock.calls[0][0].message).toMatch(/daemon exited unexpectedly/);
+      expect(rejected.mock.calls[1][0]).toBe(rejected.mock.calls[0][0]);
+      expect(task.emitter.listenerCount('task:failed')).toBe(0);
+    });
+
     it('start() re-forks successfully after a spontaneous death', async function(){
       const task = await startedTask();
 
@@ -802,6 +823,7 @@ describe('BackgroundScheduledTask', function() {
 
       const result = await task.execute();
       expect(result).toBe('task result');
+      expect(task.emitter.listenerCount('task:failed')).toBe(0);
     });
 
     it('throw error on execution fail', async function(){
@@ -822,6 +844,7 @@ describe('BackgroundScheduledTask', function() {
       } catch(error: any){
         expect(error.message).toBe('task error');
       }
+      expect(task.emitter.listenerCount('task:failed')).toBe(0);
     });
 
     it('rejects with generic error when execution:failed has no error', async function(){
@@ -864,6 +887,7 @@ describe('BackgroundScheduledTask', function() {
       } catch (error: any){
         expect(error.message).toBe('Execution timeout exceeded');
       }
+      expect(task.emitter.listenerCount('task:failed')).toBe(0);
     });
 
     it('does not impose a timeout by default', async function(){
