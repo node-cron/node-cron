@@ -67,7 +67,9 @@ export class Runner {
   running: boolean;
 
   heartBeatTimeout?: NodeJS.Timeout;
-  private jitterTimeout?: NodeJS.Timeout;
+  // Runs can wait on their random delay at the same time when maxRandomDelay is
+  // longer than the interval, so every pending timer has to be tracked.
+  private jitterTimeouts = new Set<NodeJS.Timeout>();
   logger: Logger;
   onMissedExecution: OnFn;
   onOverlap: OnFn;
@@ -229,11 +231,13 @@ export class Runner {
       const randomDelay = Math.floor(Math.random() * this.maxRandomDelay);
       if (randomDelay > 0) {
         await new Promise<void>(resolve => {
-          this.jitterTimeout = setTimeout(() => {
+          const jitterTimeout = setTimeout(() => {
+            this.jitterTimeouts.delete(jitterTimeout);
             /* v8 ignore next */
             execute().then(() => resolve(), () => resolve());
           }, randomDelay);
-          if (this.unref) this.jitterTimeout!.unref();
+          this.jitterTimeouts.add(jitterTimeout);
+          if (this.unref) jitterTimeout.unref();
         });
       } else {
         await execute();
@@ -304,10 +308,10 @@ export class Runner {
       clearTimeout(this.heartBeatTimeout);
       this.heartBeatTimeout = undefined;
     }
-    if(this.jitterTimeout) {
-      clearTimeout(this.jitterTimeout);
-      this.jitterTimeout = undefined;
+    for (const jitterTimeout of this.jitterTimeouts) {
+      clearTimeout(jitterTimeout);
     }
+    this.jitterTimeouts.clear();
   }
   
   isStarted(){
@@ -324,9 +328,9 @@ export class Runner {
       if (value) this.heartBeatTimeout.unref();
       else this.heartBeatTimeout.ref();
     }
-    if (this.jitterTimeout) {
-      if (value) this.jitterTimeout.unref();
-      else this.jitterTimeout.ref();
+    for (const jitterTimeout of this.jitterTimeouts) {
+      if (value) jitterTimeout.unref();
+      else jitterTimeout.ref();
     }
   }
 
