@@ -241,14 +241,51 @@ class BackgroundScheduledTask implements ScheduledTask{
       return this.startPromise;
     }
 
-    if (this.forkProcess) {
+    if (this.forkProcess && !this.killPending) {
       return Promise.resolve();
     }
 
-    this.startPromise = this.forkAndStart().finally(() => {
+    this.startPromise = (this.forkProcess ? this.resume() : this.forkAndStart()).finally(() => {
       this.startPromise = undefined;
     });
     return this.startPromise;
+  }
+
+  // Restarts a stopped task whose daemon is still finishing a run: keeps that
+  // daemon and re-arms its schedule instead of letting the pending kill land.
+  private resume(): Promise<void> {
+    this.clearPendingKillWait();
+
+    return new Promise((resolve, reject) => {
+      const startTimeout = this.options?.startTimeout ?? 5000;
+
+      const cleanup = () => {
+        clearTimeout(timeout);
+        this.off('task:started', onStarted);
+        this.off('task:failed', onFailed);
+      };
+
+      const onStarted = () => {
+        cleanup();
+        resolve();
+      };
+
+      const onFailed = (context: TaskContext) => {
+        cleanup();
+        reject(context.error);
+      };
+
+      const timeout = setTimeout(() => {
+        cleanup();
+        this.killFork();
+        reject(new Error(`Start operation timed out after ${startTimeout}ms.`));
+      }, startTimeout);
+
+      this.on('task:started', onStarted);
+      this.on('task:failed', onFailed);
+
+      this.forkProcess!.send({ command: 'task:resume' });
+    });
   }
 
   private forkAndStart(): Promise<void> {

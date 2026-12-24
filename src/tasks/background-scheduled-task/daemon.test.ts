@@ -33,6 +33,25 @@ describe('daemon - register', function () {
     task.destroy();
   });
 
+  it('restarts the loaded task on task:resume', async function () {
+    bind();
+    const onMessage = listeners.filter(l => l.event === 'message').pop();
+    expect(await onMessage.fn({ command: 'task:resume' })).toBeUndefined();
+
+    const task = await onMessage.fn({
+      command: 'task:start',
+      path: '../../../test-assets/dummy-task.js',
+      cron: '* * * * * *',
+      options: { name: 'dummy-task' },
+    });
+    await onMessage.fn({ command: 'task:stop' });
+    expect(task.getStatus()).toBe('stopped');
+
+    expect(await onMessage.fn({ command: 'task:resume' })).toBe(task);
+    expect(task.getStatus()).toBe('idle');
+    task.destroy();
+  });
+
   it('wires an IPC run coordinator when the task is distributed', async function () {
     const message = {
       command: 'task:start',
