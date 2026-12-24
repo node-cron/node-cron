@@ -98,7 +98,7 @@ class BackgroundScheduledTask implements ScheduledTask{
   }
 
   getNextRun(): Date | null {
-    if ( this.stateMachine.state !== 'stopped'){
+    if (this.stateMachine.state !== 'stopped' && this.stateMachine.state !== 'destroyed'){
       return this.timeMatcher.getNextMatch(new Date());
     }
     return null;
@@ -472,6 +472,7 @@ class BackgroundScheduledTask implements ScheduledTask{
         if (timeoutId) clearTimeout(timeoutId);
         this.off('execution:finished', onFinished);
         this.off('execution:failed', onFail);
+        this.off('task:failed', onTaskFailed);
       };
 
       const onFinished = (context: TaskContext) => {
@@ -486,8 +487,16 @@ class BackgroundScheduledTask implements ScheduledTask{
         reject(context.execution?.error || new Error('Execution failed without specific error'));
       };
 
+      // A daemon exit can report at most one execution ID. Every other
+      // pending call, including one still waiting to start, lost its daemon too.
+      const onTaskFailed = (context: TaskContext) => {
+        cleanupListeners();
+        reject(context.error ?? new Error('Background task failed'));
+      };
+
       this.on('execution:finished', onFinished);
       this.on('execution:failed', onFail);
+      this.on('task:failed', onTaskFailed);
 
       this.forkProcess.send({
         command: 'task:execute',
@@ -583,6 +592,11 @@ function deserializeError(str: string) {
   // Create the right kind of Error (TypeError, RangeError, etc.)
   const Err = globalThis[data.name] || Error;
   const err = new Err(data.message);
+  // Some constructors (AggregateError, SuppressedError) do not take the
+  // message as their first argument, so set it explicitly.
+  if (typeof data.message === 'string') {
+    err.message = data.message;
+  }
 
   if (data.stack) {
     err.stack = data.stack;

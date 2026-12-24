@@ -48,6 +48,14 @@ describe('task introspection', function () {
       const task = new InlineScheduledTask('0 0 12 * * *', () => {});
       expect(task.msToNext()).toBeNull();
     });
+
+    it('returns null once the task is destroyed', function () {
+      const task = new InlineScheduledTask('0 0 12 * * *', () => {}, { timezone: 'Etc/UTC' });
+      task.start();
+      task.destroy();
+      expect(task.getNextRun()).toBeNull();
+      expect(task.msToNext()).toBeNull();
+    });
   });
 
   describe('isBusy', function () {
@@ -149,4 +157,15 @@ describe('task introspection', function () {
       expect(task.lastRun()!.result).toBe('second');
     });
   });
+});
+
+describe('lastRun for falsy rejection reasons', () => {
+    it.each([undefined, null, false, 0, ''])('records rejection %s as an error rather than a success', async (reason) => {
+        const task = new InlineScheduledTask('* * * * * *', () => Promise.reject(reason), {logger: {error() {}, warn() {}, info() {}, debug() {}}});
+        await expect(task.execute()).rejects.toBe(reason);
+        const last = task.lastRun()!;
+        expect(Object.prototype.hasOwnProperty.call(last, 'error')).toBe(true);
+        expect(last.error).toBe(reason);
+        expect(Object.prototype.hasOwnProperty.call(last, 'result')).toBe(false);
+    });
 });
