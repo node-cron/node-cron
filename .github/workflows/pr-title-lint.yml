@@ -4,36 +4,27 @@ name: Lint PR Title
 # Enforcing Conventional Commits here keeps the history clean and lets
 # release-please categorise changes into the changelog correctly.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
       - synchronize
       - reopened
 
-permissions:
-  pull-requests: write
+permissions: {}
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: amannn/action-semantic-pull-request@v5
+      - name: Check the title follows Conventional Commits
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
+          # Passed through the environment because it is untrusted input.
+          TITLE: ${{ github.event.pull_request.title }}
           # Keep in sync with the changelog-sections in release-please-config.json.
-          types: |
-            feat
-            fix
-            perf
-            refactor
-            revert
-            docs
-            chore
-            ci
-            test
-            build
-            style
-          # Scopes are allowed (e.g. feat(day-of-month)) but not required.
-          requireScope: false
+          TYPES: feat|fix|perf|refactor|revert|docs|chore|ci|test|build|style
+        run: |
+          if [[ ! "$TITLE" =~ ^($TYPES)(\([^()]+\))?!?:\ [^\ ] ]]; then
+            echo "::error::The PR title must look like 'type: subject' or 'type(scope): subject', where type is one of: ${TYPES//|/, }"
+            exit 1
+          fi

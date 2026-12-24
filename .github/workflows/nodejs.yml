@@ -2,104 +2,87 @@ name: CI
 
 on:
   push:
-    branches: ["*"]
+    branches: [main]
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+# A new push to a PR cancels its previous run. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  lint:
+  static:
     name: Static code analysis
     runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Use Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
+          cache: npm
 
       - name: Install dependencies
         run: npm ci
 
       - name: Lint
-        run: node --run lint
-
-  build:
-    name: Build and typecheck
-    runs-on: ubuntu-24.04-arm
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Use Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
+        run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
 
-  unit:
-    name: Unit tests
-    runs-on: ubuntu-24.04-arm
+      - name: Build
+        run: npm run build
 
-    env:
-      TZ: UTC
+  unit:
+    name: Unit tests (${{ matrix.node-version }})
+    runs-on: ubuntu-24.04-arm
 
     strategy:
       matrix:
-        node-version: ["20", "22", "24"]
+        include:
+          - node-version: "20"
+            timezone: UTC
+          # The suite must pass identically under a non-UTC system timezone: a
+          # task uses its explicit timezone, never the system's.
+          - node-version: "22"
+            timezone: America/Sao_Paulo
+          # Coverage is measured on a single version, since V8 reports it
+          # slightly differently on each one.
+          - node-version: "24"
+            timezone: UTC
+            coverage: true
+
+    env:
+      TZ: ${{ matrix.timezone }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
+          cache: npm
 
       - name: Install dependencies
         run: npm ci
 
       - name: Run unit tests
-        run: npm test
+        run: npx vitest run ${{ matrix.coverage && '--coverage' || '' }}
 
       - name: Coveralls
-        if: matrix.node-version == '22'
-        uses: coverallsapp/github-action@master
+        if: matrix.coverage
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-  timezone-independence:
-    name: Timezone independence
-    runs-on: ubuntu-24.04-arm
-
-    # The suite must pass identically under a non-UTC, DST-observing system
-    # timezone: a task uses its explicit timezone, never the system's.
-    env:
-      TZ: America/Sao_Paulo
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Use Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run unit tests
-        run: npm test
+          file: coverage/lcov.info
+          # An outage on their side should not fail the build.
+          fail-on-error: false

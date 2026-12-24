@@ -51,6 +51,20 @@ describe('BackgroundScheduledTask', function() {
       expect(task.getNextRun()?.getTime()).toBe(nextMinute.getTime());
       await task.destroy();
     });
+
+    it('returns null once the task is destroyed', async function(){
+      const task = new BackgroundScheduledTask('* * * * *', './test-assets/dummy-task.js');
+      fakeChildProcess.send.mockImplementation((msg: any)=>{
+        if (msg.command === 'task:destroy') task.emitter.emit('task:destroyed');
+        else task.emitter.emit('task:started');
+      });
+
+      await task.start();
+      await task.destroy();
+
+      expect(task.getStatus()).toBe('destroyed');
+      expect(task.getNextRun()).toBeNull();
+    });
   });
 
   describe('start', () => {
@@ -406,6 +420,27 @@ describe('BackgroundScheduledTask', function() {
       expect(order).toEqual(['execution:failed', 'task:failed']);
       expect(task.isBusy()).toBe(false);
       expect(task.lastRun()?.error?.message).toMatch(/daemon exited unexpectedly/);
+    });
+
+    it.each([false, true])('rejects all pending execute() calls on daemon exit (runs started: %s)', async (started) => {
+      const task = await startedTask();
+      if (started) {
+        fakeChildProcess.send.mockImplementation(({ executionId }) => {
+          task.emitter.emit('execution:started', { execution: { id: executionId, reason: 'invoked' } });
+        });
+      }
+
+      const rejected = vi.fn();
+      task.execute().catch(rejected);
+      task.execute().catch(rejected);
+      fakeChildProcess.emit('exit', 1, null);
+      // Flush the rejection handlers without waiting on a promise that may hang.
+      await Promise.resolve();
+
+      expect(rejected).toHaveBeenCalledTimes(2);
+      expect(rejected.mock.calls[0][0].message).toMatch(/daemon exited unexpectedly/);
+      expect(rejected.mock.calls[1][0]).toBe(rejected.mock.calls[0][0]);
+      expect(task.emitter.listenerCount('task:failed')).toBe(0);
     });
 
     it('start() re-forks successfully after a spontaneous death', async function(){
@@ -802,6 +837,7 @@ describe('BackgroundScheduledTask', function() {
 
       const result = await task.execute();
       expect(result).toBe('task result');
+      expect(task.emitter.listenerCount('task:failed')).toBe(0);
     });
 
     it('throw error on execution fail', async function(){
@@ -822,6 +858,7 @@ describe('BackgroundScheduledTask', function() {
       } catch(error: any){
         expect(error.message).toBe('task error');
       }
+      expect(task.emitter.listenerCount('task:failed')).toBe(0);
     });
 
     it('rejects with generic error when execution:failed has no error', async function(){
@@ -864,6 +901,7 @@ describe('BackgroundScheduledTask', function() {
       } catch (error: any){
         expect(error.message).toBe('Execution timeout exceeded');
       }
+      expect(task.emitter.listenerCount('task:failed')).toBe(0);
     });
 
     it('does not impose a timeout by default', async function(){
@@ -1410,6 +1448,63 @@ describe('BackgroundScheduledTask', function() {
       expect(err).toBeInstanceOf(Error);
       expect(err.message).toBe('custom');
       expect(err.code).toBe('APP_ERR');
+      await task.destroy();
+    });
+
+    it('keeps the message of an AggregateError', async function () {
+      const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
+      fakeChildProcess.send.mockImplementation((msg: any) => {
+        if (msg.command === 'task:start') task.emitter.emit('task:started');
+        if (msg.command === 'task:destroy') task.emitter.emit('task:destroyed');
+      });
+      await task.start();
+
+      const serialized = JSON.stringify({ name: 'AggregateError', message: 'All promises were rejected', stack: '', errors: [] });
+      const failPromise = new Promise<any>(resolve => {
+        task.on('execution:failed', (ctx) => resolve(ctx.execution?.error));
+      });
+
+      fakeChildProcess.emit('message', {
+        event: 'execution:failed',
+        jsonError: serialized,
+        context: {
+          date: new Date().toISOString(),
+          execution: { id: 'e3', reason: 'scheduled', hasError: true }
+        }
+      });
+
+      const err = await failPromise;
+      expect(err).toBeInstanceOf(AggregateError);
+      expect(err.message).toBe('All promises were rejected');
+      expect(err.errors).toEqual([]);
+      await task.destroy();
+    });
+
+    it('keeps an empty message when the serialized error has none', async function () {
+      const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
+      fakeChildProcess.send.mockImplementation((msg: any) => {
+        if (msg.command === 'task:start') task.emitter.emit('task:started');
+        if (msg.command === 'task:destroy') task.emitter.emit('task:destroyed');
+      });
+      await task.start();
+
+      const failPromise = new Promise<any>(resolve => {
+        task.on('execution:failed', (ctx) => resolve(ctx.execution?.error));
+      });
+
+      fakeChildProcess.emit('message', {
+        event: 'execution:failed',
+        jsonError: JSON.stringify({ code: 'NO_MESSAGE' }),
+        context: {
+          date: new Date().toISOString(),
+          execution: { id: 'e4', reason: 'scheduled', hasError: true }
+        }
+      });
+
+      const err = await failPromise;
+      expect(err).toBeInstanceOf(Error);
+      expect(err.message).toBe('');
+      expect(err.code).toBe('NO_MESSAGE');
       await task.destroy();
     });
   });
