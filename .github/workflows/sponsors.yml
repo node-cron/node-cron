@@ -15,21 +15,21 @@ jobs:
     if: github.repository == 'node-cron/node-cron'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Built from a fork because @goreleaser/sponsors fails when there are no
       # GitHub sponsors, even if Open Collective has some. Go back to npx once
       # https://github.com/goreleaser/sponsors/pull/38 is released.
       # Pinned to a commit since the job uses SPONSORS_TOKEN.
       - name: Checkout the sponsors tool
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: merencia/sponsors
           ref: 4b41e29d52c851ec22e099043c1ba9021f061a38
           path: .sponsors-tool
           persist-credentials: false
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: .sponsors-tool/go.mod
           cache: false
@@ -50,7 +50,7 @@ jobs:
         run: '"$RUNNER_TEMP/sponsors" apply sponsors.json sponsors.tpl.md README.md'
 
       - name: Open a PR if the sponsor list changed
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           commit-message: "chore: update sponsors"
           title: "chore: update sponsors"
