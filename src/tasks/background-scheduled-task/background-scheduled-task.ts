@@ -49,6 +49,9 @@ class BackgroundScheduledTask implements ScheduledTask{
   // Set right before we kill the fork ourselves, so the 'exit' handler can
   // tell an intentional teardown from the daemon dying on its own.
   private killRequested = false;
+  // A resume() timed out while its daemon was kept alive to finish a run. The
+  // daemon may still answer it later, after start() was already rejected.
+  private resumeAbandoned = false;
   // Memoizes an in-flight start() so a concurrent caller awaits the same
   // handshake instead of seeing forkProcess set and resolving early, before
   // the daemon has actually loaded the task.
@@ -255,6 +258,7 @@ class BackgroundScheduledTask implements ScheduledTask{
   // daemon and re-arms its schedule instead of letting the pending kill land.
   private resume(): Promise<void> {
     this.clearPendingKillWait();
+    this.resumeAbandoned = false;
 
     return new Promise((resolve, reject) => {
       const startTimeout = this.options?.startTimeout ?? 5000;
@@ -277,7 +281,10 @@ class BackgroundScheduledTask implements ScheduledTask{
 
       const timeout = setTimeout(() => {
         cleanup();
-        this.killFork();
+        // The daemon may be too busy with its run to answer. Failing to restart
+        // must not abort that run, so kill it only once the run settles.
+        this.resumeAbandoned = true;
+        this.killForkWhenSettled();
         reject(new Error(`Start operation timed out after ${startTimeout}ms.`));
       }, startTimeout);
 
@@ -311,10 +318,12 @@ class BackgroundScheduledTask implements ScheduledTask{
       // Reset per-fork so a flag left over from a previous daemon cannot
       // suppress detection of this one dying.
       this.killRequested = false;
+      this.resumeAbandoned = false;
       let startSucceeded = false;
 
       try {
-        this.forkProcess = fork(daemonPath);
+        const child = fork(daemonPath);
+        this.forkProcess = child;
 
         this.forkProcess.on('error', (err) => {
           failStart(new Error(`Error on daemon: ${err.message}`));
@@ -357,6 +366,16 @@ class BackgroundScheduledTask implements ScheduledTask{
             // The daemon could not load/start the task file. Reject with the
             // real cause so the user sees what actually went wrong.
             failStart(message.jsonError ? deserializeError(message.jsonError) : new Error('Background task failed to start'));
+            return;
+          }
+
+          // A killed daemon can leave messages behind in the channel. They must
+          // not change the state of a task that no longer has that daemon.
+          if (this.forkProcess !== child) return;
+
+          if (message.event === 'task:started' && this.resumeAbandoned) {
+            this.resumeAbandoned = false;
+            child.send({ command: 'task:stop' });
             return;
           }
 

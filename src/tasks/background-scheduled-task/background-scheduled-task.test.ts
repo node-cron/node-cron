@@ -677,12 +677,51 @@ describe('BackgroundScheduledTask', function() {
         expect(task.forkProcess).toBeDefined();
       });
 
-      it('rejects and kills the daemon when it does not restart in time', async function(){
+      const reportStarted = () => fakeChildProcess.emit('message', {
+        event: 'task:started',
+        context: { date: new Date(), task: { state: 'idle' } }
+      });
+
+      it('rejects when the daemon does not restart in time, but lets its run finish before killing it', async function(){
         const task = await stopDuringRun({ startTimeout: 20 });
 
         await expect(task.start()).rejects.toThrow('Start operation timed out after 20ms.');
+        expect(fakeChildProcess.kill).not.toHaveBeenCalled();
+
+        task.emitter.emit('execution:finished', { execution: {} } as any);
         expect(fakeChildProcess.kill).toHaveBeenCalledTimes(1);
         expect(task.forkProcess).toBeUndefined();
+
+        // Already in the channel when the daemon was killed.
+        reportStarted();
+        expect(task.getStatus()).toBe('stopped');
+      });
+
+      it('stops the daemon again when it restarts after start() was rejected', async function(){
+        const task = await stopDuringRun({ startTimeout: 20 });
+        const onStarted = vi.fn();
+        task.on('task:started', onStarted);
+        await expect(task.start()).rejects.toThrow('timed out');
+        fakeChildProcess.send.mockClear();
+
+        reportStarted();
+
+        expect(fakeChildProcess.send).toHaveBeenCalledExactlyOnceWith({ command: 'task:stop' });
+        expect(onStarted).not.toHaveBeenCalled();
+        expect(task.getStatus()).toBe('stopped');
+      });
+
+      it('accepts a late restart when start() was called again', async function(){
+        const task = await stopDuringRun({ startTimeout: 20 });
+        await expect(task.start()).rejects.toThrow('timed out');
+
+        const starting = task.start();
+        reportStarted();
+        await starting;
+
+        task.emitter.emit('execution:finished', { execution: {} } as any);
+        expect(task.getStatus()).toBe('idle');
+        expect(fakeChildProcess.kill).not.toHaveBeenCalled();
       });
 
       it('rejects when the daemon dies before restarting', async function(){
