@@ -34,16 +34,12 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # Trusted publishing requires npm >= 11.5.1, which ships with Node 24.
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org/'
 
-      # Trusted publishing requires npm >= 11.5.1; node 20 ships an older npm.
-      # Pinned to 11 because npm 12 dropped support for node 20.
-      - name: Upgrade npm
-        run: npm install -g npm@11
-
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Lint
         run: npm run lint
@@ -51,9 +47,7 @@ jobs:
       - name: Tests
         run: npm run test
 
-      - name: Build
-        run: npm run build
-
+      # The prepack script builds dist/ before packing.
       - name: Publish to npm
         # `inputs.dist_tag` comes from workflow_dispatch (chosen) or workflow_call
         # (defaults to latest).
