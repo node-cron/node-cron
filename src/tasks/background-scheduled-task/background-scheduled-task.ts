@@ -367,6 +367,14 @@ class BackgroundScheduledTask implements ScheduledTask{
             }
           }
           
+          // Sent on stop/destroy. Nothing is running, so there is no run to wait
+          // for before killing the daemon, even if one was announced and then
+          // cancelled during its random delay.
+          if (message.executing === false) {
+            this.executing = false;
+            this.currentExecution = undefined;
+          }
+
           if (message.context?.task?.state) {
             this.stateMachine.changeState(message.context?.task?.state);
           }
