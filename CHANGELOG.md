@@ -6,6 +6,25 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 <!-- Unreleased changes are staged in the open release-please PR, not here. -->
 
+## [4.6.2](https://github.com/node-cron/node-cron/compare/v4.6.1...v4.6.2) (2026-12-24)
+
+
+### Fixed
+
+* cancel every run waiting on maxRandomDelay when a task stops ([#665](https://github.com/node-cron/node-cron/issues/665)) ([708ee67](https://github.com/node-cron/node-cron/commit/708ee671ae5153d088a422ff647b1d5696bf437e)), refs [#656](https://github.com/node-cron/node-cron/issues/656)
+* choose the first occurrence of repeated local times ([#638](https://github.com/node-cron/node-cron/issues/638)) ([e4b58ab](https://github.com/node-cron/node-cron/commit/e4b58ab7dc10ebff02a84d7c65f868b2286c46ec))
+* clear shutdown deadlines and listeners ([#646](https://github.com/node-cron/node-cron/issues/646)) ([4d649a5](https://github.com/node-cron/node-cron/commit/4d649a5596c20d265dd372c5e78ed7c7f86090d5))
+* keep a background task running when it is restarted during a run ([#653](https://github.com/node-cron/node-cron/issues/653)) ([ea03c82](https://github.com/node-cron/node-cron/commit/ea03c823764b029314c76129d07f60c41672cd07))
+* keep the first scheduled time after a partial-hour DST gap ([#652](https://github.com/node-cron/node-cron/issues/652)) ([319adae](https://github.com/node-cron/node-cron/commit/319adae8a01b7b94e922ba54d610c63404789359))
+* keep the message of AggregateError failures from background tasks ([#648](https://github.com/node-cron/node-cron/issues/648)) ([de5ea2c](https://github.com/node-cron/node-cron/commit/de5ea2c19a219c1f5c8aafb55edc6e945d0716bf))
+* keep the run in progress when a background task is restarted ([#667](https://github.com/node-cron/node-cron/issues/667)) ([0731e00](https://github.com/node-cron/node-cron/commit/0731e0068cc2868932a76f28f5268b2207f1d5d3))
+* preserve falsy inline errors in lastRun ([#647](https://github.com/node-cron/node-cron/issues/647)) ([c1d1697](https://github.com/node-cron/node-cron/commit/c1d16971342eec9b38385d3da30eb9aa14608ada))
+* reject pending execute() calls when the background daemon exits unexpectedly ([#654](https://github.com/node-cron/node-cron/issues/654)) ([206c655](https://github.com/node-cron/node-cron/commit/206c655d1f59c3329915332e8ed6bad7efa0d468))
+* resolve background task paths from encoded ESM URLs ([#641](https://github.com/node-cron/node-cron/issues/641)) ([b835ef4](https://github.com/node-cron/node-cron/commit/b835ef4cbc25f516d00006b5a490c6e63fc0dba9))
+* return null from getNextRun and msToNext for destroyed tasks ([#639](https://github.com/node-cron/node-cron/issues/639)) ([f7002a9](https://github.com/node-cron/node-cron/commit/f7002a902675c20447a690bb353aec9d6bcceba6))
+* stop the background daemon when a run is waiting on maxRandomDelay ([#666](https://github.com/node-cron/node-cron/issues/666)) ([f5fca45](https://github.com/node-cron/node-cron/commit/f5fca45c6a5644b2707e43a4a0d751101b3d7662))
+* wait for destroy acknowledgement before killing the daemon ([#642](https://github.com/node-cron/node-cron/issues/642)) ([f558096](https://github.com/node-cron/node-cron/commit/f558096dc456e0a96815254b0b825463058111ed))
+
 ## [4.6.1](https://github.com/node-cron/node-cron/compare/v4.6.0...v4.6.1) (2026-12-24)
 
 
