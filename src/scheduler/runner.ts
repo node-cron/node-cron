@@ -84,6 +84,9 @@ export class Runner {
   onSkipped: OnSkippedFn;
   unref: boolean;
   private activeRuns = 0;
+  // Kept across stop()/start(): a run still in progress must keep blocking
+  // overlaps after a restart.
+  private lastExecution?: TrackedPromise<any>;
 
   constructor(timeMatcher: TimeMatcher, onMatch: OnMatch, options?: RunnerOptions){
       this.timeMatcher = timeMatcher;
@@ -162,7 +165,6 @@ export class Runner {
 
   start() {
     this.running = true;
-    let lastExecution: TrackedPromise<any>;
     // The slot the current heartbeat is armed for.
     let expectedNextExecution: Date = this.timeMatcher.getNextMatch(nowWithoutMs());
 
@@ -267,7 +269,7 @@ export class Runner {
 
       if (plan.run) {
         // overlap prevention
-        if (lastExecution && lastExecution.getState() === 'pending') {
+        if (this.lastExecution?.getState() === 'pending') {
           runAsync(this.onOverlap, plan.run, this.onErrorFallback);
           if (this.noOverlap) {
             this.logger.warn('task still running, new execution blocked by overlap prevention!');
@@ -277,7 +279,7 @@ export class Runner {
         }
 
         const slot = plan.run;
-        lastExecution = new TrackedPromise(async (resolve, reject) => {
+        this.lastExecution = new TrackedPromise(async (resolve, reject) => {
           try {
             await this.runCoordinated(slot, () => runTask(slot));
             resolve(true);
@@ -290,7 +292,7 @@ export class Runner {
         // Errors are already reported via onError; suppress the unhandled
         // rejection that would otherwise crash the process on Node 22+.
         /* v8 ignore next */
-        lastExecution.catch(() => {});
+        this.lastExecution.catch(() => {});
       }
 
       armHeartBeat();
@@ -309,6 +311,9 @@ export class Runner {
       clearTimeout(this.heartBeatTimeout);
       this.heartBeatTimeout = undefined;
     }
+    // A run cancelled during its random delay never settles. Forget it, or it
+    // would block every run after a restart when noOverlap is set.
+    if (this.jitterTimeouts.size > 0) this.lastExecution = undefined;
     for (const jitterTimeout of this.jitterTimeouts) {
       clearTimeout(jitterTimeout);
     }
