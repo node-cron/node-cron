@@ -614,6 +614,65 @@ describe('BackgroundScheduledTask', function() {
       expect(task.forkProcess).toBeUndefined();
     });
 
+    describe('start() while the daemon is still finishing a run', () => {
+      async function stopDuringRun(options?: any) {
+        const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js', options);
+
+        fakeChildProcess.send.mockImplementation((msg: any) => {
+          if (msg.command === 'task:start') task.emitter.emit('task:started');
+          if (msg.command === 'task:stop') {
+            fakeChildProcess.emit('message', {
+              event: 'task:stopped',
+              context: { date: new Date(), task: { state: 'stopped' } }
+            });
+          }
+        });
+
+        await task.start();
+        task.emitter.emit('execution:started', {} as any);
+        await task.stop();
+        fakeChildProcess.send.mockReset();
+        return task;
+      }
+
+      it('re-arms the same daemon and keeps it alive after the run finishes', async function(){
+        const task = await stopDuringRun();
+        fakeChildProcess.send.mockImplementation(() => {
+          fakeChildProcess.emit('message', {
+            event: 'task:started',
+            context: { date: new Date(), task: { state: 'idle' } }
+          });
+        });
+
+        await task.start();
+        expect(fakeChildProcess.send).toHaveBeenCalledWith({ command: 'task:resume' });
+        expect(task.getStatus()).toBe('idle');
+
+        task.emitter.emit('execution:finished', { execution: {} } as any);
+
+        expect(fork).toHaveBeenCalledTimes(1);
+        expect(fakeChildProcess.kill).not.toHaveBeenCalled();
+        expect(task.forkProcess).toBeDefined();
+      });
+
+      it('rejects and kills the daemon when it does not restart in time', async function(){
+        const task = await stopDuringRun({ startTimeout: 20 });
+
+        await expect(task.start()).rejects.toThrow('Start operation timed out after 20ms.');
+        expect(fakeChildProcess.kill).toHaveBeenCalledTimes(1);
+        expect(task.forkProcess).toBeUndefined();
+      });
+
+      it('rejects when the daemon dies before restarting', async function(){
+        const task = await stopDuringRun({ logger: { error: vi.fn() } });
+
+        const starting = task.start();
+        fakeChildProcess.emit('exit', 1, null);
+
+        await expect(starting).rejects.toThrow('daemon exited unexpectedly');
+      });
+    });
+
     it('kills immediately when task:stopped arrives and nothing is in flight', async function(){
       const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
       task.forkProcess = fakeChildProcess as any;
@@ -724,6 +783,41 @@ describe('BackgroundScheduledTask', function() {
       const result = await task.destroy();
       expect(result).toBeUndefined();
     });
+
+    it.each(['idle', 'finishes before acknowledgement', 'finishes after acknowledgement', 'already stopping'])(
+      'waits for destroy acknowledgement before killing the daemon (%s)', async function(execution){
+        const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
+        task.forkProcess = fakeChildProcess as any;
+        if (execution !== 'idle') task.emitter.emit('execution:started', {} as any);
+        if (execution === 'already stopping') task.emitter.emit('task:stopped');
+
+        const destroying = task.destroy();
+        try {
+          // The daemon's destroy() calls stop() first; the two IPC events
+          // can arrive separately, with an execution finishing between them.
+          task.emitter.emit('task:stopped');
+          if (execution === 'finishes before acknowledgement' || execution === 'already stopping') {
+            task.emitter.emit('execution:finished', { execution: {} } as any);
+          }
+          expect(fakeChildProcess.kill).not.toHaveBeenCalled();
+
+          task.emitter.emit('task:destroyed');
+          await expect(destroying).resolves.toBeUndefined();
+          expect(task.getStatus()).toBe('destroyed');
+
+          if (execution === 'finishes after acknowledgement') {
+            expect(fakeChildProcess.kill).not.toHaveBeenCalled();
+            task.emitter.emit('execution:finished', { execution: {} } as any);
+          }
+          expect(fakeChildProcess.kill).toHaveBeenCalledTimes(1);
+          expect(task.forkProcess).toBeUndefined();
+        } finally {
+          task.emitter.emit('task:destroyed');
+          task.emitter.emit('execution:finished', { execution: {} } as any);
+          await destroying;
+        }
+      }
+    );
 
     it('fails on destriy timeout', async function(){
       const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
