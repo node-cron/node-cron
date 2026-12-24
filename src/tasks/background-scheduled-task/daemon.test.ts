@@ -442,6 +442,33 @@ describe('daemon - register', function () {
     expect(errorMessage.jsonError).toBeDefined();
     expect(JSON.parse(errorMessage.jsonError).message).toMatch(/exist-484-xyz|find|module/i);
   });
+
+  it.each([
+    { name: 'a run is in progress', maxRandomDelay: 0, path: 'two-seconds-task.js', executing: true },
+    { name: 'the run is still waiting on its random delay', maxRandomDelay: 60000, path: 'dummy-task.js', executing: false },
+  ])('reports executing=$executing on stop when $name', async function ({ maxRandomDelay, path, executing }) {
+    messages = [];
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      bind();
+      const onMessage = listeners.filter(l => l.event === 'message').pop();
+      const task = await onMessage.fn({
+        command: 'task:start',
+        path: `../../../test-assets/${path}`,
+        cron: '* * * * * *',
+        options: { name: 'stop-task', maxRandomDelay },
+      });
+      expect(await waitFor(() => messages.find(m => m.event === 'execution:started'))).toBeDefined();
+
+      await onMessage.fn({ command: 'task:destroy' });
+
+      expect(messages.find(m => m.event === 'task:stopped').executing).toBe(executing);
+      expect(messages.find(m => m.event === 'task:destroyed').executing).toBe(executing);
+      expect(task.getStatus()).toBe('destroyed');
+    } finally {
+      random.mockRestore();
+    }
+  });
 });
 
 function blockIO(ms: number) {

@@ -201,6 +201,14 @@ export class InlineScheduledTask implements ScheduledTask {
     }
   }
 
+  /**
+   * Internal: tells the background daemon's parent whether a run will still
+   * settle after stop().
+   */
+  hasActiveRuns(): boolean {
+    return this.runner.hasActiveRuns();
+  }
+
   getStatus(): string {
     return this.stateMachine.state;
   }

@@ -81,6 +81,7 @@ export class Runner {
   coordinatorTtl: number;
   onSkipped: OnSkippedFn;
   unref: boolean;
+  private activeRuns = 0;
 
   constructor(timeMatcher: TimeMatcher, onMatch: OnMatch, options?: RunnerOptions){
       this.timeMatcher = timeMatcher;
@@ -192,7 +193,7 @@ export class Runner {
           try {
             this.runCount++;
             execution.startedAt = new Date();
-            const result = await this.onMatch(date, execution);
+            const result = await this.invoke(date, execution);
             execution.finishedAt = new Date();
             execution.result = result;
           } catch (error: any) {
@@ -310,6 +311,24 @@ export class Runner {
     }
   }
   
+  /**
+   * Whether a task function is running right now, scheduled or invoked. A run
+   * still waiting on its random delay does not count: stop() cancels it, so it
+   * never settles.
+   */
+  hasActiveRuns(): boolean {
+    return this.activeRuns > 0;
+  }
+
+  private async invoke(date: Date, execution: Execution): Promise<any> {
+    this.activeRuns++;
+    try {
+      return await this.onMatch(date, execution);
+    } finally {
+      this.activeRuns--;
+    }
+  }
+
   isStarted(){
     return !!this.heartBeatTimeout && this.running;
   }
@@ -344,7 +363,7 @@ export class Runner {
       const shouldExecute = await this.beforeRun(date, execution);
       if(!shouldExecute) return;
       execution.startedAt = new Date();
-      const result = await this.onMatch(date, execution);
+      const result = await this.invoke(date, execution);
       execution.finishedAt = new Date();
       execution.result = result;
     } catch (error: any){

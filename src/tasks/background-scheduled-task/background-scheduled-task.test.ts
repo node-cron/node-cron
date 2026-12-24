@@ -614,6 +614,28 @@ describe('BackgroundScheduledTask', function() {
       expect(task.forkProcess).toBeUndefined();
     });
 
+    it.each(['stop', 'destroy'] as const)('kills the daemon right away on %s() when the announced run was cancelled during its random delay', async function(operation){
+      const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
+      const report = (event: string, state: string) => fakeChildProcess.emit('message', {
+        event, executing: false, context: { date: new Date(), task: { state } }
+      });
+
+      fakeChildProcess.send.mockImplementation((msg: any) => {
+        if (msg.command === 'task:start') task.emitter.emit('task:started');
+        if (msg.command === 'task:stop' || msg.command === 'task:destroy') report('task:stopped', 'stopped');
+        if (msg.command === 'task:destroy') report('task:destroyed', 'destroyed');
+      });
+
+      await task.start();
+      // Announced before the delay, then cancelled: it never settles.
+      task.emitter.emit('execution:started', {} as any);
+
+      await task[operation]();
+
+      expect(fakeChildProcess.kill).toHaveBeenCalledTimes(1);
+      expect(task.forkProcess).toBeUndefined();
+    });
+
     describe('start() while the daemon is still finishing a run', () => {
       async function stopDuringRun(options?: any) {
         const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js', options);
