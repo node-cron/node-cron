@@ -7,9 +7,7 @@ import { TimeMatcher } from './time-matcher';
 // magic numbers where possible:
 //   - strictly monotonic in absolute time (never past, never twice)
 //   - consecutive gap >= the expression's interval (no rapid-fire)
-//   - every returned instant actually matches the expression, which by
-//     construction proves no non-existent (spring-forward gap) wall-clock fired
-//     (a gap time materializes to a different instant whose fields don't match).
+//   - every returned instant actually matches the expression
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -82,6 +80,12 @@ describe('DST & timezone guarantees', function () {
     it('per-second crosses the gap', function () {
       const seq = runs('* * * * * *', 'America/New_York', '2025-03-09T06:59:58Z', 4);
       assertGuarantees('* * * * * *', 'America/New_York', seq, SECOND);
+    });
+
+    it('does not skip an earlier match when a gap time resolves to another scheduled time', function () {
+      const zone = 'Australia/Lord_Howe';
+      const seq = runs('15,35,45 2 * * *', zone, '2025-10-04T15:29:00Z', 2);
+      expect(seq.map(date => wall(date, zone))).toEqual(['2025-10-05 02:35', '2025-10-05 02:45']);
     });
 
     it('30-minute gap (Lord Howe 02:00 -> 02:30)', function () {

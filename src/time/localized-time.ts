@@ -60,7 +60,7 @@ function getOffsetMinutes(date: Date, timezone?: string): number {
  * Returns true if the given instant, read back in the timezone, matches the
  * requested local wall-clock down to the second.
  */
-function readsBackTo(timestamp: number, parts: WallClock, timezone?: string): boolean {
+export function readsBackTo(timestamp: number, parts: WallClock, timezone?: string): boolean {
   const p = buildDateParts(new Date(timestamp), timezone);
   return p.year === parts.year && p.month === parts.month && p.day === parts.day
       && p.hour === parts.hour && p.minute === parts.minute && p.second === parts.second;
