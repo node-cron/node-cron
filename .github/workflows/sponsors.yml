@@ -2,7 +2,7 @@ name: Update sponsors
 
 on:
   schedule:
-    - cron: "0 6 * * *"   # daily at 06:00 UTC
+    - cron: "0 6 * * 1"   # Mondays at 06:00 UTC
   workflow_dispatch: {}
 
 permissions:
@@ -15,20 +15,42 @@ jobs:
     if: github.repository == 'node-cron/node-cron'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      # Built from a fork because @goreleaser/sponsors fails when there are no
+      # GitHub sponsors, even if Open Collective has some. Go back to npx once
+      # https://github.com/goreleaser/sponsors/pull/38 is released.
+      # Pinned to a commit since the job uses SPONSORS_TOKEN.
+      - name: Checkout the sponsors tool
+        uses: actions/checkout@v7
+        with:
+          repository: merencia/sponsors
+          ref: 4b41e29d52c851ec22e099043c1ba9021f061a38
+          path: .sponsors-tool
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: .sponsors-tool/go.mod
+          cache: false
+
+      - name: Build the sponsors tool
+        run: |
+          go build -C .sponsors-tool -o "$RUNNER_TEMP/sponsors" .
+          rm -rf .sponsors-tool
 
       - name: Generate sponsors.json
-        run: npx -y @goreleaser/sponsors generate --config sponsors.yml sponsors.json
+        run: '"$RUNNER_TEMP/sponsors" generate --config sponsors.yml sponsors.json'
         env:
           # PAT with access to read the node-cron org's sponsorships. The default
           # GITHUB_TOKEN cannot read the Sponsors GraphQL API. Store as a secret.
           GITHUB_TOKEN: ${{ secrets.SPONSORS_TOKEN }}
 
       - name: Apply template to README (replaces content between the sponsors markers)
-        run: npx -y @goreleaser/sponsors apply sponsors.json sponsors.tpl.md README.md
+        run: '"$RUNNER_TEMP/sponsors" apply sponsors.json sponsors.tpl.md README.md'
 
       - name: Open a PR if the sponsor list changed
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           commit-message: "chore: update sponsors"
           title: "chore: update sponsors"

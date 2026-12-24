@@ -16,7 +16,7 @@ export default ( () => {
         { min: 0, max: 23 },
         { min: 1, max: 31 },
         { min: 1, max: 12 },
-        { min: 0, max: 6 },
+        { min: 0, max: 6, inputMax: 7 }, // 7 is an input alias for Sunday (0)
     ];
 
     function expandRange(initTxt, endTxt, stepTxt, bounds) {
@@ -30,6 +30,12 @@ export default ( () => {
 
         const numbers: number[] = [];
         if (first <= last) {
+            // The endpoints are raw user input: expanding an out-of-bounds range
+            // could exhaust the heap before validation ever sees it. Leave the
+            // token for validation to reject.
+            if (first < bounds.min || last > (bounds.inputMax ?? bounds.max)) {
+                return `${initTxt}-${endTxt}/${stepTxt}`;
+            }
             for (let i = first; i <= last; i += step) {
                 numbers.push(i);
             }

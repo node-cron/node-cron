@@ -172,7 +172,8 @@ node-cron is zero-dependency infrastructure used in production by 220,000+ repos
 <!-- sponsors:begin -->
 <!-- auto-generated from sponsors.tpl.md by @goreleaser/sponsors, do not edit by hand -->
 <div align="center">
-  <p><strong>Silver sponsors</strong><br/> <a href="https://easysaas.at" target="_blank" rel="noopener sponsored"><img src="https://avatars.githubusercontent.com/u/24415042?s=64&v=4" alt="easySAAS" height="52"/></a>
+  <p><strong>Backers</strong><br/>
+  <a href="https://carbone.io/">CarboneIO</a> &nbsp;
   </p>
 </div>
 
