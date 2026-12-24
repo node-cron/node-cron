@@ -173,10 +173,14 @@ export const validateDetailed = validateDetailedExpression;
  */
 export const parse = parseExpression;
 
+function hasActiveRuns(task: ScheduledTask): boolean {
+  return (task as InlineScheduledTask | BackgroundScheduledTask).hasActiveRuns();
+}
+
 /**
- * Stops all registered tasks, waits for any in-progress executions to finish
- * (up to `timeout` ms), then destroys all tasks. Returns a Promise that
- * resolves when everything is cleaned up.
+ * Stops all registered tasks, waits for any in-progress executions to finish,
+ * scheduled or manual (up to `timeout` ms), then destroys all tasks. Returns a
+ * Promise that resolves when everything is cleaned up.
  *
  * @param timeout - Maximum milliseconds to wait for in-progress executions.
  *   Defaults to 5000.
@@ -188,22 +192,26 @@ export async function shutdown(timeout = 5000): Promise<void> {
 
   for (const task of tasks.values()) {
     // Armed before stop() so a run finishing in that window is still caught.
+    // Runs can overlap, so one of them settling is not enough.
     const wait = new Promise<void>(resolve => {
       const cleanup = () => {
         task.off('execution:finished', onSettled);
         task.off('execution:failed', onSettled);
       };
       const onSettled = () => {
+        if (hasActiveRuns(task)) return;
         cleanup();
         resolve();
       };
       cleanups.push(cleanup);
-      task.once('execution:finished', onSettled);
-      task.once('execution:failed', onSettled);
+      task.on('execution:finished', onSettled);
+      task.on('execution:failed', onSettled);
     });
 
     // Read before stop(), which flips the status away from 'running' at once.
-    const busy = task.isBusy();
+    // The status alone misses manual runs, and overlapping runs once the first
+    // of them has settled.
+    const busy = task.isBusy() || hasActiveRuns(task);
 
     // A rejected stop()/destroy() left unhandled would crash the process.
     Promise.resolve(task.stop()).catch((error: any) => {

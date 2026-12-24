@@ -28,6 +28,7 @@ function makeRejectingTask(id: string, stopRejectsWith: any = new Error('Stop op
     id,
     name: id,
     isBusy: () => false,
+    hasActiveRuns: () => false,
     getStatus: () => state,
     stop: () => Promise.reject(stopRejectsWith),
     destroy: () => { state = 'destroyed'; return Promise.reject(destroyRejectsWith); },
@@ -141,6 +142,76 @@ describe('shutdown', () => {
 
     expect(b1.task.getStatus()).toBe('destroyed');
     expect(b2.task.getStatus()).toBe('destroyed');
+  });
+
+  it('waits for a manual execute() run', async () => {
+    let finish!: () => void;
+    const task = createTask('0 0 1 1 *', () => new Promise<void>(resolve => { finish = resolve; }), { logger: noopLogger });
+    task.start();
+    const run = task.execute();
+    await wait(0);
+
+    const { closing, isClosed } = startShutdown();
+    await wait(20);
+    expect(isClosed()).toBe(false);
+
+    finish();
+    await Promise.all([run, closing]);
+    expect(task.getStatus()).toBe('destroyed');
+  });
+
+  it('waits for a manual execute() run of a stopped task', async () => {
+    let finish!: () => void;
+    const task = createTask('0 0 1 1 *', () => new Promise<void>(resolve => { finish = resolve; }), { logger: noopLogger });
+    task.execute();
+    await wait(0);
+
+    const { closing, isClosed } = startShutdown();
+    await wait(20);
+    expect(isClosed()).toBe(false);
+
+    finish();
+    await closing;
+  });
+
+  describe('overlapping runs of one task', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    async function startTwoRuns() {
+      vi.useFakeTimers();
+      const finish: (() => void)[] = [];
+      const task = createTask('* * * * * *', () => new Promise<void>(resolve => { finish.push(resolve); }), { logger: noopLogger });
+      task.start();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(finish.length).toBe(2);
+      return { task, finish };
+    }
+
+    it('waits for all of them, not only the first to finish', async () => {
+      const { finish } = await startTwoRuns();
+      const { closing, isClosed } = startShutdown();
+
+      finish[0]();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(isClosed()).toBe(false);
+
+      finish[1]();
+      await closing;
+    });
+
+    it('waits for the run left when another one finished before shutdown', async () => {
+      const { task, finish } = await startTwoRuns();
+      finish[0]();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(task.isBusy()).toBe(false);
+
+      const { closing, isClosed } = startShutdown();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(isClosed()).toBe(false);
+
+      finish[1]();
+      await closing;
+    });
   });
 
   it('destroys tasks after timeout even when still busy', async () => {
@@ -370,8 +441,42 @@ describe('shutdown', () => {
       expect(elapsed).toBeLessThan(1000);
       expect(child.kill).toHaveBeenCalled();
     });
+
+    it('waits for a manual execute() run', async () => {
+      const child = makeFakeChild();
+      vi.mocked(fork).mockReturnValue(child);
+
+      const task = createTask('0 0 1 1 *', './test-assets/dummy-task.js', { logger: noopLogger });
+      await task.start();
+
+      const report = (event: string) => child.emit('message', {
+        event,
+        context: {
+          date: new Date().toISOString(),
+          task: { state: 'idle' },
+          execution: { id: 'e1', reason: 'invoked', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString() }
+        }
+      });
+      report('execution:started');
+      expect(task.isBusy()).toBe(false);
+
+      const { closing, isClosed } = startShutdown();
+      await wait(20);
+      expect(isClosed()).toBe(false);
+      expect(child.kill).not.toHaveBeenCalled();
+
+      report('execution:finished');
+      await closing;
+      expect(child.kill).toHaveBeenCalled();
+    });
   });
 });
+
+function startShutdown(timeout?: number): { closing: Promise<void>; isClosed: () => boolean } {
+  let closed = false;
+  const closing = shutdown(timeout).then(() => { closed = true; });
+  return { closing, isClosed: () => closed };
+}
 
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));

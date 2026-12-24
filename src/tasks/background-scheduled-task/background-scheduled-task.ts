@@ -132,6 +132,11 @@ class BackgroundScheduledTask implements ScheduledTask{
     return this.getStatus() === 'running';
   }
 
+  /** Internal: whether the daemon has a run in progress. Used by shutdown(). */
+  hasActiveRuns(): boolean {
+    return this.executing;
+  }
+
   runsLeft(): number | undefined {
     if (this.options?.maxExecutions == null) return undefined;
     return Math.max(0, this.options.maxExecutions - this.runCount);
