@@ -475,6 +475,96 @@ describe('InlineScheduledTask', function() {
     expect(result).toBe('ok');
     expect(task.runsLeft()).toBe(0);
   });
+
+  it('reports idle status inside execution:failed listeners after a scheduled failure', async function(){
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const task = new InlineScheduledTask('* * * * * *', () => {
+      throw new Error('boom');
+    }, { logger: makeLogger() });
+
+    let statusInListener: string | undefined;
+    let busyInListener: boolean | undefined;
+    task.on('execution:failed', (context) => {
+      statusInListener = context.task?.getStatus();
+      busyInListener = context.task?.isBusy();
+    });
+
+    try {
+      task.start();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(statusInListener).toBe('idle');
+      expect(busyInListener).toBe(false);
+      expect(task.getStatus()).toBe('idle');
+      expect(task.isBusy()).toBe(false);
+    } finally {
+      task.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps status as running when a manual execute() fails during a scheduled run', async function(){
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    let finishScheduled!: () => void;
+    const task = new InlineScheduledTask('* * * * * *', (context) => {
+      if (context.execution?.reason === 'scheduled') {
+        return new Promise<void>(resolve => { finishScheduled = resolve; });
+      }
+      return Promise.reject(new Error('manual boom'));
+    }, { logger: makeLogger() });
+
+    let statusInFailedListener: string | undefined;
+    task.on('execution:failed', (context) => {
+      statusInFailedListener = context.task?.getStatus();
+    });
+
+    try {
+      task.start();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(task.getStatus()).toBe('running');
+      expect(task.isBusy()).toBe(true);
+
+      await expect(task.execute()).rejects.toThrow('manual boom');
+      expect(statusInFailedListener).toBe('running');
+      expect(task.getStatus()).toBe('running');
+      expect(task.isBusy()).toBe(true);
+
+      finishScheduled();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(task.getStatus()).toBe('idle');
+      expect(task.isBusy()).toBe(false);
+    } finally {
+      task.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns to idle even when the logger throws while reporting a scheduled failure', async function(){
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const throwingLogger = {
+      info() {},
+      warn() {},
+      debug() {},
+      error() { throw new Error('logger boom'); },
+    };
+    const task = new InlineScheduledTask('* * * * * *', () => {
+      throw new Error('task boom');
+    }, { logger: throwingLogger });
+
+    try {
+      task.start();
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(task.getStatus()).toBe('idle');
+      expect(task.isBusy()).toBe(false);
+    } finally {
+      task.destroy();
+      vi.useRealTimers();
+    }
+  });
 });
 
 function makeLogger(){

@@ -75,10 +75,12 @@ export class InlineScheduledTask implements ScheduledTask {
         return true;
       },
       onError: (date: Date, error: Error, execution: Execution) => {
+        if(execution.reason === 'scheduled'){
+          this.changeState('idle');
+        }
         this.logger.error(error);
         this.recordLastRun(execution);
         this.emit('execution:failed', this.createContext(date, execution));
-        this.changeState('idle');
       },
       onOverlap: (date: Date) => {
         this.emit('execution:overlap', this.createContext(date));
