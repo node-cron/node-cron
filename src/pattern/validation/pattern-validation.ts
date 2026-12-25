@@ -6,13 +6,16 @@ const validationRegex = /^(?:\d+|\*|\*\/\d+)$/;
 
 // Characters allowed in a raw expression. `#` is permitted for the day-of-week
 // `<weekday>#<nth>` token and `?` for the Quartz no-specific-value alias in the
-// day fields; field-level validation rejects either elsewhere.
-const ALLOWED_CHARS_REGEX = /^[a-zA-Z0-9-*/,#? ]+$/;
+// day fields; field-level validation rejects either elsewhere. Any whitespace
+// may separate fields (crontab entries are commonly tab-separated, and an
+// expression read from a file or environment variable may carry a trailing
+// newline); splitFields() normalizes it before splitting.
+const ALLOWED_CHARS_REGEX = /^[a-zA-Z0-9-*/,#?\s]+$/;
 
 // Shared by validate() and validateDetailed() so both agree on field count
-// and on how extra/leading spaces are handled before splitting into fields.
+// and on how extra/leading whitespace is handled before splitting into fields.
 function splitFields(resolved: string): string[] {
-    return resolved.replace(/\s{2,}/g, ' ').trim().split(' ');
+    return resolved.trim().split(/\s+/);
 }
 
 /**
