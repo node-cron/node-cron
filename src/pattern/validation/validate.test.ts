@@ -74,6 +74,24 @@ describe('pattern-validation', function() {
         it('normalizes double spaces before splitting, so field indexing matches validateDetailed', function() {
             expect(() => validate('60  9 * * *')).toThrow('60 is a invalid expression for minute');
         });
+
+        it('accepts tab-separated fields, as in a crontab entry', function() {
+            expect(() => validate('0\t0\t*\t*\t*')).not.toThrow();
+            expect(validateDetailed('0\t0\t*\t*\t*').valid).toBe(true);
+            expect(validateDetailed('0\t0\t*\t*\t*').fields).toEqual(
+                validateDetailed('0 0 * * *').fields
+            );
+        });
+
+        it('accepts mixed whitespace and a trailing newline', function() {
+            expect(() => validate(' 0  0\t* * *\n')).not.toThrow();
+            expect(validateDetailed(' 0  0\t* * *\n').valid).toBe(true);
+        });
+
+        it('still rejects an out-of-range field separated by tabs', function() {
+            expect(() => validate('60\t9\t*\t*\t*')).toThrow('60 is a invalid expression for minute');
+            expect(validateDetailed('60\t9\t*\t*\t*').valid).toBe(false);
+        });
     });
 
     describe('nicknames', function() {
