@@ -22,9 +22,12 @@ export async function startDaemon(message: any): Promise<InlineScheduledTask> {
 
     task.on('task:started', (context => sendEvent('task:started', context)));
 
-    task.on('task:stopped', (context => sendEvent('task:stopped', context)));
+    // The parent waits for a run in flight before killing this process. Tell it
+    // whether there is one: a run cancelled during its random delay has already
+    // sent 'execution:started' but will never settle.
+    task.on('task:stopped', (context => sendEvent('task:stopped', context, { executing: task.hasActiveRuns() })));
 
-    task.on('task:destroyed', (context => sendEvent('task:destroyed', context)));
+    task.on('task:destroyed', (context => sendEvent('task:destroyed', context, { executing: task.hasActiveRuns() })));
 
     task.on('execution:started', (context => sendEvent('execution:started', context)));
 
@@ -74,8 +77,8 @@ async function importTaskModule(path: string) {
   }
 }
 
-function sendEvent(event: TaskEvent, context: TaskContext) {
-  const message: any = { event: event, context: safelySerializeContext(context) };
+function sendEvent(event: TaskEvent, context: TaskContext, extra?: { executing: boolean }) {
+  const message: any = { event: event, context: safelySerializeContext(context), ...extra };
 
   if(context.execution?.error){
     message.jsonError = serializeError(context.execution?.error)
@@ -150,6 +153,9 @@ export function bind(){
           if (process.send) process.send({ event: 'daemon:error', jsonError: serializeError(error) });
         }
         return task;
+    case 'task:resume':
+      if(task) task.start();
+      return task;
     case 'task:stop':
       if(task) task.stop();
       return task;

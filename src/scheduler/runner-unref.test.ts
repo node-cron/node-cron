@@ -72,13 +72,13 @@ describe('scheduler/runner unref', function () {
       unref: true,
     });
 
-    // Patch start to observe jitterTimeout after it's set
+    // Patch start to observe the jitter timeout after it's set
     const origStart = runner.start.bind(runner);
     runner.start = function () {
       origStart();
-      // Poll until jitterTimeout is set, then check hasRef
+      // Poll until the jitter timeout is set, then check hasRef
       const check = () => {
-        const jt = (runner as any).jitterTimeout;
+        const [jt] = (runner as any).jitterTimeouts;
         if (jt) {
           jitterUnrefed = !jt.hasRef();
         }
@@ -112,7 +112,7 @@ describe('scheduler/runner unref', function () {
     runner.start = function () {
       origStart();
       setTimeout(() => {
-        const jt = (runner as any).jitterTimeout;
+        const [jt] = (runner as any).jitterTimeouts;
         if (jt) {
           expect(jt.hasRef()).toBe(false);
           runner.setUnref(false);
@@ -155,7 +155,7 @@ describe('scheduler/runner unref', function () {
     runner.start = function () {
       origStart();
       setTimeout(() => {
-        const jt = (runner as any).jitterTimeout;
+        const [jt] = (runner as any).jitterTimeouts;
         if (jt) {
           runner.setUnref(true);
           jitterUnrefed = !jt.hasRef();

@@ -33,6 +33,25 @@ describe('daemon - register', function () {
     task.destroy();
   });
 
+  it('restarts the loaded task on task:resume', async function () {
+    bind();
+    const onMessage = listeners.filter(l => l.event === 'message').pop();
+    expect(await onMessage.fn({ command: 'task:resume' })).toBeUndefined();
+
+    const task = await onMessage.fn({
+      command: 'task:start',
+      path: '../../../test-assets/dummy-task.js',
+      cron: '* * * * * *',
+      options: { name: 'dummy-task' },
+    });
+    await onMessage.fn({ command: 'task:stop' });
+    expect(task.getStatus()).toBe('stopped');
+
+    expect(await onMessage.fn({ command: 'task:resume' })).toBe(task);
+    expect(task.getStatus()).toBe('idle');
+    task.destroy();
+  });
+
   it('wires an IPC run coordinator when the task is distributed', async function () {
     const message = {
       command: 'task:start',
@@ -422,6 +441,33 @@ describe('daemon - register', function () {
     expect(errorMessage).toBeDefined();
     expect(errorMessage.jsonError).toBeDefined();
     expect(JSON.parse(errorMessage.jsonError).message).toMatch(/exist-484-xyz|find|module/i);
+  });
+
+  it.each([
+    { name: 'a run is in progress', maxRandomDelay: 0, path: 'two-seconds-task.js', executing: true },
+    { name: 'the run is still waiting on its random delay', maxRandomDelay: 60000, path: 'dummy-task.js', executing: false },
+  ])('reports executing=$executing on stop when $name', async function ({ maxRandomDelay, path, executing }) {
+    messages = [];
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      bind();
+      const onMessage = listeners.filter(l => l.event === 'message').pop();
+      const task = await onMessage.fn({
+        command: 'task:start',
+        path: `../../../test-assets/${path}`,
+        cron: '* * * * * *',
+        options: { name: 'stop-task', maxRandomDelay },
+      });
+      expect(await waitFor(() => messages.find(m => m.event === 'execution:started'))).toBeDefined();
+
+      await onMessage.fn({ command: 'task:destroy' });
+
+      expect(messages.find(m => m.event === 'task:stopped').executing).toBe(executing);
+      expect(messages.find(m => m.event === 'task:destroyed').executing).toBe(executing);
+      expect(task.getStatus()).toBe('destroyed');
+    } finally {
+      random.mockRestore();
+    }
   });
 });
 

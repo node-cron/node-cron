@@ -7,9 +7,7 @@ import { TimeMatcher } from './time-matcher';
 // magic numbers where possible:
 //   - strictly monotonic in absolute time (never past, never twice)
 //   - consecutive gap >= the expression's interval (no rapid-fire)
-//   - every returned instant actually matches the expression, which by
-//     construction proves no non-existent (spring-forward gap) wall-clock fired
-//     (a gap time materializes to a different instant whose fields don't match).
+//   - every returned instant actually matches the expression
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -84,6 +82,12 @@ describe('DST & timezone guarantees', function () {
       assertGuarantees('* * * * * *', 'America/New_York', seq, SECOND);
     });
 
+    it('does not skip an earlier match when a gap time resolves to another scheduled time', function () {
+      const zone = 'Australia/Lord_Howe';
+      const seq = runs('15,35,45 2 * * *', zone, '2025-10-04T15:29:00Z', 2);
+      expect(seq.map(date => wall(date, zone))).toEqual(['2025-10-05 02:35', '2025-10-05 02:45']);
+    });
+
     it('30-minute gap (Lord Howe 02:00 -> 02:30)', function () {
       const seq = runs('*/15 * * * *', 'Australia/Lord_Howe', '2025-10-05T15:40:00Z', 5);
       assertGuarantees('*/15 * * * *', 'Australia/Lord_Howe', seq, 15 * MINUTE);
@@ -114,6 +118,26 @@ describe('DST & timezone guarantees', function () {
   });
 
   describe('fall-back (overlap)', function () {
+
+    it.each([
+      ['Europe/London', '30 1 * * *', '2025-10-25T12:00:00Z', '2025-10-26T00:30:00.000Z', '2025-10-27T01:30:00.000Z', 60],
+      ['Europe/Berlin', '30 2 * * *', '2025-10-25T12:00:00Z', '2025-10-26T00:30:00.000Z', '2025-10-27T01:30:00.000Z', 60],
+      ['Europe/Helsinki', '30 3 * * *', '2025-10-25T12:00:00Z', '2025-10-26T00:30:00.000Z', '2025-10-27T01:30:00.000Z', 60],
+      ['Australia/Sydney', '30 2 * * *', '2026-04-04T00:00:00Z', '2026-04-04T15:30:00.000Z', '2026-04-05T16:30:00.000Z', 60],
+      ['Pacific/Auckland', '30 2 * * *', '2026-04-04T00:00:00Z', '2026-04-04T13:30:00.000Z', '2026-04-05T14:30:00.000Z', 60],
+      ['Australia/Lord_Howe', '45 1 * * *', '2025-04-05T00:00:00Z', '2025-04-05T14:45:00.000Z', '2025-04-06T15:15:00.000Z', 30],
+      ['Pacific/Chatham', '0 3 * * *', '2025-04-05T00:00:00Z', '2025-04-05T13:15:00.000Z', '2025-04-06T14:15:00.000Z', 60],
+    ] as const)('runs the first occurrence once in %s', function (timezone, expression, base, first, nextDay, shift) {
+      const matcher = new TimeMatcher(expression, timezone);
+      expect(matcher.getNextMatch(new Date(base)).toISOString()).toBe(first);
+      expect(matcher.getNextMatch(new Date(first)).toISOString()).toBe(nextDay);
+      // Even when scheduling starts just before the second occurrence, the
+      // first occurrence has passed and must not be repeated.
+      const beforeSecond = new Date(Date.parse(first) + (shift - 1) * MINUTE);
+      expect(matcher.getNextMatch(beforeSecond).toISOString()).toBe(nextDay);
+    });
+
+
     it('a daily time inside the overlap fires on the first occurrence', function () {
       // 2025-11-02 New York: 02:00 -> 01:00. 01:15 happens twice; fire EDT (first).
       const seq = runs('15 1 * * *', 'America/New_York', '2025-11-01T12:00:00Z', 1);

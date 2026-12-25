@@ -41,6 +41,7 @@ class BackgroundScheduledTask implements ScheduledTask{
   // overwrites before the kill decision runs, hiding whether a run is still live.
   private executing = false;
   private killPending = false;
+  private awaitingDestroy = false;
   private pendingKillCleanup?: () => void;
   // The in-flight execution forwarded by 'execution:started', kept around so a
   // daemon death mid-run can still report it via 'execution:failed'.
@@ -48,6 +49,9 @@ class BackgroundScheduledTask implements ScheduledTask{
   // Set right before we kill the fork ourselves, so the 'exit' handler can
   // tell an intentional teardown from the daemon dying on its own.
   private killRequested = false;
+  // A resume() timed out while its daemon was kept alive to finish a run. The
+  // daemon may still answer it later, after start() was already rejected.
+  private resumeAbandoned = false;
   // Memoizes an in-flight start() so a concurrent caller awaits the same
   // handshake instead of seeing forkProcess set and resolving early, before
   // the daemon has actually loaded the task.
@@ -92,13 +96,14 @@ class BackgroundScheduledTask implements ScheduledTask{
     });
 
     this.on('task:destroyed', () => {
+      this.awaitingDestroy = false;
       this.killForkWhenSettled();
       this.stateMachine.changeState('destroyed');
     });
   }
 
   getNextRun(): Date | null {
-    if ( this.stateMachine.state !== 'stopped'){
+    if (this.stateMachine.state !== 'stopped' && this.stateMachine.state !== 'destroyed'){
       return this.timeMatcher.getNextMatch(new Date());
     }
     return null;
@@ -160,6 +165,9 @@ class BackgroundScheduledTask implements ScheduledTask{
   // abort it mid-execution. A truly stuck daemon is still force-killed by the
   // caller's stop()/destroy() timeout.
   private killForkWhenSettled(): void {
+    // destroy() first emits task:stopped in the daemon. Keep it alive until
+    // task:destroyed arrives, even if the current execution finishes first.
+    if (this.awaitingDestroy) return;
     if (!this.forkProcess) return;
 
     if (!this.executing) {
@@ -170,7 +178,7 @@ class BackgroundScheduledTask implements ScheduledTask{
     if (this.killPending) return;
     this.killPending = true;
 
-    const onSettled = () => this.killFork();
+    const onSettled = () => this.killForkWhenSettled();
 
     this.once('execution:finished', onSettled);
     this.once('execution:failed', onSettled);
@@ -236,14 +244,55 @@ class BackgroundScheduledTask implements ScheduledTask{
       return this.startPromise;
     }
 
-    if (this.forkProcess) {
+    if (this.forkProcess && !this.killPending) {
       return Promise.resolve();
     }
 
-    this.startPromise = this.forkAndStart().finally(() => {
+    this.startPromise = (this.forkProcess ? this.resume() : this.forkAndStart()).finally(() => {
       this.startPromise = undefined;
     });
     return this.startPromise;
+  }
+
+  // Restarts a stopped task whose daemon is still finishing a run: keeps that
+  // daemon and re-arms its schedule instead of letting the pending kill land.
+  private resume(): Promise<void> {
+    this.clearPendingKillWait();
+    this.resumeAbandoned = false;
+
+    return new Promise((resolve, reject) => {
+      const startTimeout = this.options?.startTimeout ?? 5000;
+
+      const cleanup = () => {
+        clearTimeout(timeout);
+        this.off('task:started', onStarted);
+        this.off('task:failed', onFailed);
+      };
+
+      const onStarted = () => {
+        cleanup();
+        resolve();
+      };
+
+      const onFailed = (context: TaskContext) => {
+        cleanup();
+        reject(context.error);
+      };
+
+      const timeout = setTimeout(() => {
+        cleanup();
+        // The daemon may be too busy with its run to answer. Failing to restart
+        // must not abort that run, so kill it only once the run settles.
+        this.resumeAbandoned = true;
+        this.killForkWhenSettled();
+        reject(new Error(`Start operation timed out after ${startTimeout}ms.`));
+      }, startTimeout);
+
+      this.on('task:started', onStarted);
+      this.on('task:failed', onFailed);
+
+      this.forkProcess!.send({ command: 'task:resume' });
+    });
   }
 
   private forkAndStart(): Promise<void> {
@@ -269,10 +318,12 @@ class BackgroundScheduledTask implements ScheduledTask{
       // Reset per-fork so a flag left over from a previous daemon cannot
       // suppress detection of this one dying.
       this.killRequested = false;
+      this.resumeAbandoned = false;
       let startSucceeded = false;
 
       try {
-        this.forkProcess = fork(daemonPath);
+        const child = fork(daemonPath);
+        this.forkProcess = child;
 
         this.forkProcess.on('error', (err) => {
           failStart(new Error(`Error on daemon: ${err.message}`));
@@ -318,6 +369,16 @@ class BackgroundScheduledTask implements ScheduledTask{
             return;
           }
 
+          // A killed daemon can leave messages behind in the channel. They must
+          // not change the state of a task that no longer has that daemon.
+          if (this.forkProcess !== child) return;
+
+          if (message.event === 'task:started' && this.resumeAbandoned) {
+            this.resumeAbandoned = false;
+            child.send({ command: 'task:stop' });
+            return;
+          }
+
           if (message.jsonError) {
             if (message.context?.execution) {
               message.context.execution.error = deserializeError(message.jsonError);
@@ -325,6 +386,14 @@ class BackgroundScheduledTask implements ScheduledTask{
             }
           }
           
+          // Sent on stop/destroy. Nothing is running, so there is no run to wait
+          // for before killing the daemon, even if one was announced and then
+          // cancelled during its random delay.
+          if (message.executing === false) {
+            this.executing = false;
+            this.currentExecution = undefined;
+          }
+
           if (message.context?.task?.state) {
             this.stateMachine.changeState(message.context?.task?.state);
           }
@@ -415,7 +484,7 @@ class BackgroundScheduledTask implements ScheduledTask{
   }
 
   destroy(): Promise<void> {
-    return new Promise((resolve, reject) => {
+    return new Promise<void>((resolve, reject) => {
       if (this.stateMachine.state === 'destroyed') {
         return resolve(undefined);
       }
@@ -425,6 +494,7 @@ class BackgroundScheduledTask implements ScheduledTask{
         return resolve(undefined);
       }
 
+      this.awaitingDestroy = true;
       const timeoutId = setTimeout(() => {
         clearTimeout(timeoutId);
         this.killFork();
@@ -443,6 +513,8 @@ class BackgroundScheduledTask implements ScheduledTask{
       this.forkProcess.send({
         command: 'task:destroy'
       });
+    }).finally(() => {
+      this.awaitingDestroy = false;
     });
   }
 
@@ -472,6 +544,7 @@ class BackgroundScheduledTask implements ScheduledTask{
         if (timeoutId) clearTimeout(timeoutId);
         this.off('execution:finished', onFinished);
         this.off('execution:failed', onFail);
+        this.off('task:failed', onTaskFailed);
       };
 
       const onFinished = (context: TaskContext) => {
@@ -486,8 +559,16 @@ class BackgroundScheduledTask implements ScheduledTask{
         reject(context.execution?.error || new Error('Execution failed without specific error'));
       };
 
+      // A daemon exit can report at most one execution ID. Every other
+      // pending call, including one still waiting to start, lost its daemon too.
+      const onTaskFailed = (context: TaskContext) => {
+        cleanupListeners();
+        reject(context.error ?? new Error('Background task failed'));
+      };
+
       this.on('execution:finished', onFinished);
       this.on('execution:failed', onFail);
+      this.on('task:failed', onTaskFailed);
 
       this.forkProcess.send({
         command: 'task:execute',
@@ -583,6 +664,11 @@ function deserializeError(str: string) {
   // Create the right kind of Error (TypeError, RangeError, etc.)
   const Err = globalThis[data.name] || Error;
   const err = new Err(data.message);
+  // Some constructors (AggregateError, SuppressedError) do not take the
+  // message as their first argument, so set it explicitly.
+  if (typeof data.message === 'string') {
+    err.message = data.message;
+  }
 
   if (data.stack) {
     err.stack = data.stack;

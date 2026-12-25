@@ -114,7 +114,7 @@ export class InlineScheduledTask implements ScheduledTask {
   }
 
   getNextRun(): Date | null{
-    if ( this.stateMachine.state !== 'stopped'){
+    if (this.stateMachine.state !== 'stopped' && this.stateMachine.state !== 'destroyed'){
       return this.runner.nextRun();
     }
     return null;
@@ -163,7 +163,7 @@ export class InlineScheduledTask implements ScheduledTask {
   private recordLastRun(execution: Execution){
     const date = execution.finishedAt!;
     const lastRun: LastRun = { date };
-    if (execution.error) {
+    if (Object.prototype.hasOwnProperty.call(execution, 'error')) {
       lastRun.error = execution.error;
     } else {
       lastRun.result = execution.result;
@@ -199,6 +199,14 @@ export class InlineScheduledTask implements ScheduledTask {
       this.stateMachine.changeState('stopped');
       this.emit('task:stopped', this.createContext(new Date()));
     }
+  }
+
+  /**
+   * Internal: tells the background daemon's parent whether a run will still
+   * settle after stop().
+   */
+  hasActiveRuns(): boolean {
+    return this.runner.hasActiveRuns();
   }
 
   getStatus(): string {
