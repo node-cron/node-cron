@@ -14,7 +14,9 @@ export default (() => {
     }
 
     function removeSpaces(str) {
-        return str.replace(/\s{2,}/g, ' ').trim();
+        // Fields may be separated by any whitespace (e.g. tabs, as in a
+        // crontab entry), not only by spaces.
+        return str.replace(/\s+/g, ' ').trim();
     }
 
     // Function that takes care of normalization.
