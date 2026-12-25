@@ -469,6 +469,28 @@ describe('daemon - register', function () {
       random.mockRestore();
     }
   });
+
+  it('serializes idle task state in execution:failed after a scheduled failure', async function () {
+    messages = [];
+    bind();
+    const onMessage = listeners.filter(l => l.event === 'message').pop();
+    const task = await onMessage.fn({
+      command: 'task:start',
+      path: '../../../test-assets/failing-task.js',
+      cron: '* * * * * *',
+      options: { name: 'failing-state-task' },
+    });
+
+    try {
+      const failed = await waitFor(() => messages.find(m => m.event === 'execution:failed'));
+      const started = messages.find(m => m.event === 'execution:started');
+
+      expect(started?.context.task.state).toBe('running');
+      expect(failed?.context.task.state).toBe('idle');
+    } finally {
+      task.destroy();
+    }
+  });
 });
 
 function blockIO(ms: number) {
