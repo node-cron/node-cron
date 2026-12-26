@@ -341,6 +341,47 @@ describe('daemon - register', function () {
     task.destroy();
   });
 
+  describe('when the outcome of a run cannot be serialized', function () {
+    // Runs the task once over a channel that, like the real one, sends JSON.
+    async function executeOverJsonChannel(path: string) {
+      messages = [];
+      process.send = (message: any) => {
+        messages.push(JSON.parse(JSON.stringify(message)));
+        return true;
+      };
+
+      bind();
+      const onMessage = listeners.filter(l => l.event === 'message').pop();
+      const task = await onMessage.fn({
+        command: 'task:start',
+        path: `../../../test-assets/${path}`,
+        cron: '0 0 1 1 *',
+      });
+      await onMessage.fn({ command: 'task:execute', executionId: 'run-1' });
+      task.destroy();
+    }
+
+    it('reports the failure without the properties that cannot be serialized', async function () {
+      await executeOverJsonChannel('circular-error-task.js');
+
+      const failed = messages.find(m => m.event === 'execution:failed');
+      expect(failed?.context.execution.id).toBe('run-1');
+      const error = JSON.parse(failed.jsonError);
+      expect(error.message).toBe('request failed');
+      expect(error.stack).toContain('circular-error-task.js');
+      expect(error.code).toBe('ECONNRESET');
+      expect(error).not.toHaveProperty('request');
+    });
+
+    it('reports the finished run without its result', async function () {
+      await executeOverJsonChannel('circular-result-task.js');
+
+      const finished = messages.find(m => m.event === 'execution:finished');
+      expect(finished?.context.execution.id).toBe('run-1');
+      expect(finished.context.execution).not.toHaveProperty('result');
+    });
+  });
+
   it('task:stop is safe when no task has been started', async function () {
     bind();
     const onMessage = listeners.filter(l => l.event === 'message').pop();
