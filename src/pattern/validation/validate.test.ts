@@ -88,6 +88,13 @@ describe('pattern-validation', function() {
             expect(validateDetailed(' 0  0\t* * *\n').valid).toBe(true);
         });
 
+        it('rejects whitespace other than space and tab between fields', function() {
+            for (const expression of ['*\n*\n*\n*\n*', '*\u00a0* * * *']) {
+                expect(() => validate(expression)).toThrow('pattern includes illegal characters');
+                expect(validateDetailed(expression).valid).toBe(false);
+            }
+        });
+
         it('still rejects an out-of-range field separated by tabs', function() {
             expect(() => validate('60\t9\t*\t*\t*')).toThrow('60 is a invalid expression for minute');
             expect(validateDetailed('60\t9\t*\t*\t*').valid).toBe(false);

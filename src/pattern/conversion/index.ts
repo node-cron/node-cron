@@ -3,6 +3,7 @@ import weekDayNamesConversion from './week-day-names-conversion';
 import convertAsterisksToRanges from './asterisk-to-range-conversion';
 import convertRanges from './range-conversion';
 import { resolveNickname } from './nicknames';
+import { normalizeExpression } from './normalize';
 
 export default (() => {
 
@@ -11,12 +12,6 @@ export default (() => {
             return ['0'].concat(expressions);
         }
         return expressions;
-    }
-
-    function removeSpaces(str) {
-        // Fields may be separated by any whitespace (e.g. tabs, as in a
-        // crontab entry), not only by spaces.
-        return str.replace(/\s+/g, ' ').trim();
     }
 
     // Function that takes care of normalization.
@@ -103,7 +98,8 @@ export default (() => {
     }
 
     function interpret(expression){
-        let expressions = removeSpaces(resolveNickname(`${expression}`)).split(' ');
+        // Fields start as strings and end as lists of values, hence `any`.
+        let expressions: any[] = normalizeExpression(resolveNickname(`${expression}`)).split(' ');
         expressions = appendSecondExpression(expressions);
         expressions = convertQuestionMarks(expressions);
         expressions[4] = monthNamesConversion(expressions[4]);

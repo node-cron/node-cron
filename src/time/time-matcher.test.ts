@@ -2,6 +2,12 @@ import { TimeMatcher } from './time-matcher';
 
 describe('TimeMatcher', function() {
     describe('wildcard', function() {
+        it('should match a tab-separated expression', function() {
+            const matcher = new TimeMatcher('0\t30\t9\t*\t*\t*');
+            expect(matcher.match(new Date(2018, 0, 1, 9, 30, 0))).toBe(true);
+            expect(matcher.match(new Date(2018, 0, 1, 9, 31, 0))).toBe(false);
+        });
+
         it('should accept wildcard for second', function() {
             const matcher = new TimeMatcher('* * * * * *');
             expect(matcher.match(new Date())).toBe(true);
