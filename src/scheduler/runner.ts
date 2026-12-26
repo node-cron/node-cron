@@ -70,6 +70,10 @@ export class Runner {
   // Runs can wait on their random delay at the same time when maxRandomDelay is
   // longer than the interval, so every pending timer has to be tracked.
   private jitterTimeouts = new Set<NodeJS.Timeout>();
+  // Settles the promise a jitter-waiting run is parked on when stop() cancels
+  // its timer, so the run (and any coordinator lease it holds) can finish
+  // instead of hanging forever on a timer that will never fire.
+  private jitterCancellers = new Map<NodeJS.Timeout, () => void>();
   logger: Logger;
   onMissedExecution: OnFn;
   onOverlap: OnFn;
@@ -233,15 +237,18 @@ export class Runner {
       // avoidable drift to every execution).
       const randomDelay = Math.floor(Math.random() * this.maxRandomDelay);
       if (randomDelay > 0) {
-        await new Promise<void>(resolve => {
+        const cancelled = await new Promise<boolean>(resolve => {
           const jitterTimeout = setTimeout(() => {
             this.jitterTimeouts.delete(jitterTimeout);
+            this.jitterCancellers.delete(jitterTimeout);
             /* v8 ignore next */
-            execute().then(() => resolve(), () => resolve());
+            execute().then(() => resolve(false), () => resolve(false));
           }, randomDelay);
           this.jitterTimeouts.add(jitterTimeout);
+          this.jitterCancellers.set(jitterTimeout, () => resolve(true));
           if (this.unref) jitterTimeout.unref();
         });
+        if (cancelled) return;
       } else {
         await execute();
       }
@@ -311,19 +318,22 @@ export class Runner {
       clearTimeout(this.heartBeatTimeout);
       this.heartBeatTimeout = undefined;
     }
-    // A run cancelled during its random delay never settles. Forget it, or it
-    // would block every run after a restart when noOverlap is set.
+    // A run cancelled during its random delay settles without executing.
+    // Forget it, or it would block every run after a restart when noOverlap
+    // is set.
     if (this.jitterTimeouts.size > 0) this.lastExecution = undefined;
     for (const jitterTimeout of this.jitterTimeouts) {
       clearTimeout(jitterTimeout);
+      this.jitterCancellers.get(jitterTimeout)?.();
     }
     this.jitterTimeouts.clear();
+    this.jitterCancellers.clear();
   }
   
   /**
    * Whether a task function is running right now, scheduled or invoked. A run
-   * still waiting on its random delay does not count: stop() cancels it, so it
-   * never settles.
+   * still waiting on its random delay does not count: stop() cancels it
+   * before it executes.
    */
   hasActiveRuns(): boolean {
     return this.activeRuns > 0;
