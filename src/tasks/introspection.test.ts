@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { InlineScheduledTask } from './inline-scheduled-task';
 
 describe('task introspection', function () {
@@ -48,6 +49,14 @@ describe('task introspection', function () {
       const task = new InlineScheduledTask('0 0 12 * * *', () => {});
       expect(task.msToNext()).toBeNull();
     });
+
+    it('returns null once the task is destroyed', function () {
+      const task = new InlineScheduledTask('0 0 12 * * *', () => {}, { timezone: 'Etc/UTC' });
+      task.start();
+      task.destroy();
+      expect(task.getNextRun()).toBeNull();
+      expect(task.msToNext()).toBeNull();
+    });
   });
 
   describe('isBusy', function () {
@@ -67,6 +76,118 @@ describe('task introspection', function () {
 
       task.start();
       await started;
+      expect(task.isBusy()).toBe(true);
+
+      release();
+      task.stop();
+    });
+
+    it('stays false for a manually invoked run (execute() is outside the lifecycle)', async function () {
+      // execute() runs with reason 'invoked' and deliberately stays outside the
+      // state machine, so it must NOT flip getStatus()/isBusy(). isExecuting()
+      // is the separate signal that does reflect it (see below).
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      const task = new InlineScheduledTask('0 0 12 * * *', async () => { await gate; });
+      const started = new Promise<void>((r) => task.on('execution:started', () => r()));
+
+      task.start();
+      task.execute();
+      await started;
+      expect(task.isBusy()).toBe(false);
+      expect(task.getStatus()).toBe('idle');
+
+      release();
+      task.stop();
+    });
+  });
+
+  describe('isExecuting', function () {
+    it('is true while a manually invoked run is in progress, without touching lifecycle state', async function () {
+      // Gate the handler, fire execute() without awaiting, wait for the run to
+      // start, then assert isExecuting() sees it while isBusy()/getStatus() do
+      // not: the manual run is tracked separately from the lifecycle state.
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      const task = new InlineScheduledTask('0 0 12 * * *', async () => { await gate; });
+      const started = new Promise<void>((r) => task.on('execution:started', () => r()));
+
+      task.start();
+      task.execute();
+      await started;
+      expect(task.isExecuting()).toBe(true);
+      expect(task.isBusy()).toBe(false);
+      expect(task.getStatus()).toBe('idle');
+
+      const finished = new Promise<void>((r) => task.on('execution:finished', () => r()));
+      release();
+      await finished;
+      expect(task.isExecuting()).toBe(false);
+      task.stop();
+    });
+
+    it('is already true inside an execution:started listener of a manual run', async function () {
+      const task = new InlineScheduledTask('0 0 12 * * *', () => {});
+      const seen: boolean[] = [];
+      task.on('execution:started', () => { seen.push(task.isExecuting()); });
+
+      let ids: string[] = [];
+      task.on('execution:started', () => { ids = task.activeRunIds(); });
+
+      await task.execute();
+
+      expect(ids).toHaveLength(1);
+      expect(task.activeRunIds()).toEqual([]);
+      expect(seen).toEqual([true]);
+      expect(task.isExecuting()).toBe(false);
+    });
+
+    it('is false after stop() cancels a run waiting on maxRandomDelay', async function () {
+      vi.useFakeTimers();
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      try {
+        const task = new InlineScheduledTask('* * * * * *', () => {}, { maxRandomDelay: 60000 });
+        task.start();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(task.isExecuting()).toBe(true);
+
+        task.stop();
+        expect(task.isExecuting()).toBe(false);
+      } finally {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+      }
+    });
+
+    it('keeps a scheduled run as running when an overlapping manual run fails', async function () {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      const task = new InlineScheduledTask('* * * * * *', async (context) => {
+        if (context!.execution!.reason === 'invoked') throw new Error('manual failure');
+        await gate;
+      }, { logger: { info() {}, warn() {}, error() {}, debug() {} } });
+      const started = new Promise<void>((r) => task.on('execution:started', () => r()));
+
+      task.start();
+      await started;
+      await expect(task.execute()).rejects.toThrow('manual failure');
+
+      expect(task.getStatus()).toBe('running');
+      expect(task.isExecuting()).toBe(true);
+
+      release();
+      task.stop();
+    });
+
+    it('is true during a scheduled run too', async function () {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      const task = new InlineScheduledTask('* * * * * *', async () => { await gate; });
+      const started = new Promise<void>((r) => task.on('execution:started', () => r()));
+
+      task.start();
+      await started;
+      expect(task.isExecuting()).toBe(true);
       expect(task.isBusy()).toBe(true);
 
       release();
@@ -149,4 +270,15 @@ describe('task introspection', function () {
       expect(task.lastRun()!.result).toBe('second');
     });
   });
+});
+
+describe('lastRun for falsy rejection reasons', () => {
+    it.each([undefined, null, false, 0, ''])('records rejection %s as an error rather than a success', async (reason) => {
+        const task = new InlineScheduledTask('* * * * * *', () => Promise.reject(reason), {logger: {error() {}, warn() {}, info() {}, debug() {}}});
+        await expect(task.execute()).rejects.toBe(reason);
+        const last = task.lastRun()!;
+        expect(Object.prototype.hasOwnProperty.call(last, 'error')).toBe(true);
+        expect(last.error).toBe(reason);
+        expect(Object.prototype.hasOwnProperty.call(last, 'result')).toBe(false);
+    });
 });

@@ -70,4 +70,9 @@ describe('nicknames', function() {
         expect(expressions[0]).toEqual([0]);
         expect(expressions[1]).toEqual([0]);
     });
+
+    it('should not expand an out-of-bounds range built from an asterisk followed by digits', function() {
+        // `*0` becomes `0-590` once the asterisk is replaced by the field range.
+        expect(conversion('*0 * * * *')[1]).toEqual(['0-590/1']);
+    });
 });

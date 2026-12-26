@@ -60,14 +60,14 @@ export class InlineScheduledTask implements ScheduledTask {
       missedExecutionTolerance: options?.missedExecutionTolerance,
       logger: this.logger,
       beforeRun: (date: Date, execution: Execution) => {
-        if(execution.reason === 'scheduled'){
+        if (execution.reason === 'scheduled') {
           this.changeState('running');
         }
         this.emit('execution:started', this.createContext(date, execution));
         return true;
       },
       onFinished: (date: Date, execution: Execution) => {
-        if(execution.reason === 'scheduled'){
+        if (execution.reason === 'scheduled') {
           this.changeState('idle');
         }
         this.recordLastRun(execution);
@@ -78,7 +78,9 @@ export class InlineScheduledTask implements ScheduledTask {
         this.logger.error(error);
         this.recordLastRun(execution);
         this.emit('execution:failed', this.createContext(date, execution));
-        this.changeState('idle');
+        if (execution.reason === 'scheduled') {
+          this.changeState('idle');
+        }
       },
       onOverlap: (date: Date) => {
         this.emit('execution:overlap', this.createContext(date));
@@ -114,7 +116,7 @@ export class InlineScheduledTask implements ScheduledTask {
   }
 
   getNextRun(): Date | null{
-    if ( this.stateMachine.state !== 'stopped'){
+    if (this.stateMachine.state !== 'stopped' && this.stateMachine.state !== 'destroyed'){
       return this.runner.nextRun();
     }
     return null;
@@ -143,6 +145,11 @@ export class InlineScheduledTask implements ScheduledTask {
     return this.getStatus() === 'running';
   }
 
+  isExecuting(): boolean {
+    // isBusy() covers a scheduled run still waiting on its random delay.
+    return this.runner.hasActiveRuns() || this.isBusy();
+  }
+
   runsLeft(): number | undefined {
     if (this.runner.maxExecutions == null) return undefined;
     return Math.max(0, this.runner.maxExecutions - this.runner.runCount);
@@ -163,7 +170,7 @@ export class InlineScheduledTask implements ScheduledTask {
   private recordLastRun(execution: Execution){
     const date = execution.finishedAt!;
     const lastRun: LastRun = { date };
-    if (execution.error) {
+    if (Object.prototype.hasOwnProperty.call(execution, 'error')) {
       lastRun.error = execution.error;
     } else {
       lastRun.result = execution.result;
@@ -199,6 +206,14 @@ export class InlineScheduledTask implements ScheduledTask {
       this.stateMachine.changeState('stopped');
       this.emit('task:stopped', this.createContext(new Date()));
     }
+  }
+
+  /**
+   * Internal: tells the background daemon's parent which runs will still settle
+   * after stop().
+   */
+  activeRunIds(): string[] {
+    return this.runner.activeRunIds();
   }
 
   getStatus(): string {

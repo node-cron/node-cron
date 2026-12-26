@@ -16,7 +16,7 @@ export default ( () => {
         { min: 0, max: 23 },
         { min: 1, max: 31 },
         { min: 1, max: 12 },
-        { min: 0, max: 6 },
+        { min: 0, max: 6, inputMax: 7 }, // 7 is an input alias for Sunday (0)
     ];
 
     function expandRange(initTxt, endTxt, stepTxt, bounds) {
@@ -30,6 +30,12 @@ export default ( () => {
 
         const numbers: number[] = [];
         if (first <= last) {
+            // The endpoints are raw user input: expanding an out-of-bounds range
+            // could exhaust the heap before validation ever sees it. Leave the
+            // token for validation to reject.
+            if (first < bounds.min || last > (bounds.inputMax ?? bounds.max)) {
+                return `${initTxt}-${endTxt}/${stepTxt}`;
+            }
             for (let i = first; i <= last; i += step) {
                 numbers.push(i);
             }
@@ -39,6 +45,10 @@ export default ( () => {
         // Inverted range: wrap through the field's upper bound back to its
         // lower bound instead of swapping (e.g. hours `22-2` -> 22,23,0,1,2).
         const { min, max } = bounds;
+        // An endpoint outside the field would wrap into valid values (hours
+        // `25-2` -> 1,2) and hide the typo; leave the token for validation to
+        // reject, as an ascending range like `2-25` is.
+        if (first > (bounds.inputMax ?? max) || last < min) return `${initTxt}-${endTxt}/${stepTxt}`;
         const size = max - min + 1;
         const span = ((last - first) % size + size) % size;
         for (let offset = 0; offset <= span; offset += step) {

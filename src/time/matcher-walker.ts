@@ -1,4 +1,4 @@
-import { LocalizedTime, localTimeToTimestamp } from './localized-time';
+import { LocalizedTime, localTimeToTimestamp, readsBackTo } from './localized-time';
 import { TimeMatcher } from './time-matcher';
 import { matchesDayOfMonth, DayOfMonthField } from './day-of-month';
 import { matchesDayOfWeek, DayOfWeekField } from './day-of-week';
@@ -46,9 +46,7 @@ export class MatcherWalker {
    * the cron fields: it walks the calendar day by day (a Y/M/D is the same
    * weekday in every timezone), and on each day that satisfies month and
    * day-of-month it tries the matching times in ascending order. Each candidate
-   * is materialized to a real instant in the timezone and confirmed with the
-   * real matcher, which both enforces the weekday constraint and rejects
-   * non-existent local times (the DST spring-forward gap) by construction.
+   * must round-trip through the timezone to the same local date and time.
    */
   matchNext(): LocalizedTime {
     const months = this.months;
@@ -105,15 +103,12 @@ export class MatcherWalker {
           // Skip times of day at or before the base instant on the base day.
           if (lowerBound && !isLaterInDay(hour, minute, second, lowerBound)) continue;
 
-          const ts = localTimeToTimestamp(
-            { year, month, day, hour, minute, second, millisecond: 0 },
-            this.timezone,
-          );
+          const candidate = { year, month, day, hour, minute, second, millisecond: 0 };
+          const ts = localTimeToTimestamp(candidate, this.timezone);
 
-          // The real matcher confirms every field on the actual instant. A
-          // wall-clock time that does not exist (DST gap) materializes to a
-          // different instant whose hour will not match, so it is rejected here.
-          if (ts > baseMs && this.timeMatcher.match(new Date(ts))) {
+          // A gap can shift this candidate onto a later scheduled time,
+          // skipping a valid match in between. Require this exact wall clock.
+          if (ts > baseMs && readsBackTo(ts, candidate, this.timezone)) {
             return ts;
           }
         }

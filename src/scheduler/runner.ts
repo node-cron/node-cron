@@ -67,7 +67,9 @@ export class Runner {
   running: boolean;
 
   heartBeatTimeout?: NodeJS.Timeout;
-  private jitterTimeout?: NodeJS.Timeout;
+  // Runs can wait on their random delay at the same time when maxRandomDelay is
+  // longer than the interval, so every pending timer has to be tracked.
+  private jitterTimeouts = new Set<NodeJS.Timeout>();
   logger: Logger;
   onMissedExecution: OnFn;
   onOverlap: OnFn;
@@ -81,6 +83,10 @@ export class Runner {
   coordinatorTtl: number;
   onSkipped: OnSkippedFn;
   unref: boolean;
+  private activeRuns = new Set<Execution>();
+  // Kept across stop()/start(): a run still in progress must keep blocking
+  // overlaps after a restart.
+  private lastExecution?: TrackedPromise<any>;
 
   constructor(timeMatcher: TimeMatcher, onMatch: OnMatch, options?: RunnerOptions){
       this.timeMatcher = timeMatcher;
@@ -159,7 +165,6 @@ export class Runner {
 
   start() {
     this.running = true;
-    let lastExecution: TrackedPromise<any>;
     // The slot the current heartbeat is armed for.
     let expectedNextExecution: Date = this.timeMatcher.getNextMatch(nowWithoutMs());
 
@@ -192,7 +197,7 @@ export class Runner {
           try {
             this.runCount++;
             execution.startedAt = new Date();
-            const result = await this.onMatch(date, execution);
+            const result = await this.invoke(date, execution);
             execution.finishedAt = new Date();
             execution.result = result;
           } catch (error: any) {
@@ -229,11 +234,13 @@ export class Runner {
       const randomDelay = Math.floor(Math.random() * this.maxRandomDelay);
       if (randomDelay > 0) {
         await new Promise<void>(resolve => {
-          this.jitterTimeout = setTimeout(() => {
+          const jitterTimeout = setTimeout(() => {
+            this.jitterTimeouts.delete(jitterTimeout);
             /* v8 ignore next */
             execute().then(() => resolve(), () => resolve());
           }, randomDelay);
-          if (this.unref) this.jitterTimeout!.unref();
+          this.jitterTimeouts.add(jitterTimeout);
+          if (this.unref) jitterTimeout.unref();
         });
       } else {
         await execute();
@@ -262,7 +269,7 @@ export class Runner {
 
       if (plan.run) {
         // overlap prevention
-        if (lastExecution && lastExecution.getState() === 'pending') {
+        if (this.lastExecution?.getState() === 'pending') {
           runAsync(this.onOverlap, plan.run, this.onErrorFallback);
           if (this.noOverlap) {
             this.logger.warn('task still running, new execution blocked by overlap prevention!');
@@ -272,7 +279,7 @@ export class Runner {
         }
 
         const slot = plan.run;
-        lastExecution = new TrackedPromise(async (resolve, reject) => {
+        this.lastExecution = new TrackedPromise(async (resolve, reject) => {
           try {
             await this.runCoordinated(slot, () => runTask(slot));
             resolve(true);
@@ -285,7 +292,7 @@ export class Runner {
         // Errors are already reported via onError; suppress the unhandled
         // rejection that would otherwise crash the process on Node 22+.
         /* v8 ignore next */
-        lastExecution.catch(() => {});
+        this.lastExecution.catch(() => {});
       }
 
       armHeartBeat();
@@ -304,12 +311,38 @@ export class Runner {
       clearTimeout(this.heartBeatTimeout);
       this.heartBeatTimeout = undefined;
     }
-    if(this.jitterTimeout) {
-      clearTimeout(this.jitterTimeout);
-      this.jitterTimeout = undefined;
+    // A run cancelled during its random delay never settles. Forget it, or it
+    // would block every run after a restart when noOverlap is set.
+    if (this.jitterTimeouts.size > 0) this.lastExecution = undefined;
+    for (const jitterTimeout of this.jitterTimeouts) {
+      clearTimeout(jitterTimeout);
     }
+    this.jitterTimeouts.clear();
   }
   
+  /**
+   * Whether a task function is running right now, scheduled or invoked. A run
+   * still waiting on its random delay does not count: stop() cancels it, so it
+   * never settles.
+   */
+  hasActiveRuns(): boolean {
+    return this.activeRuns.size > 0;
+  }
+
+  /** Ids of the runs reported by hasActiveRuns(). */
+  activeRunIds(): string[] {
+    return [...this.activeRuns].map((execution) => execution.id);
+  }
+
+  private async invoke(date: Date, execution: Execution): Promise<any> {
+    this.activeRuns.add(execution);
+    try {
+      return await this.onMatch(date, execution);
+    } finally {
+      this.activeRuns.delete(execution);
+    }
+  }
+
   isStarted(){
     return !!this.heartBeatTimeout && this.running;
   }
@@ -324,9 +357,9 @@ export class Runner {
       if (value) this.heartBeatTimeout.unref();
       else this.heartBeatTimeout.ref();
     }
-    if (this.jitterTimeout) {
-      if (value) this.jitterTimeout.unref();
-      else this.jitterTimeout.ref();
+    for (const jitterTimeout of this.jitterTimeouts) {
+      if (value) jitterTimeout.unref();
+      else jitterTimeout.ref();
     }
   }
 
@@ -341,17 +374,23 @@ export class Runner {
       reason: 'invoked'
     }
     try {
+      // A manual run has no delay to wait, so it is active from here on, which
+      // lets 'execution:started' listeners already see it.
+      this.activeRuns.add(execution);
       const shouldExecute = await this.beforeRun(date, execution);
       if(!shouldExecute) return;
       execution.startedAt = new Date();
-      const result = await this.onMatch(date, execution);
+      const result = await this.invoke(date, execution);
       execution.finishedAt = new Date();
       execution.result = result;
     } catch (error: any){
       execution.finishedAt = new Date();
       execution.error = error;
+      this.activeRuns.delete(execution);
       this.onError(date, error, execution);
       return;
+    } finally {
+      this.activeRuns.delete(execution);
     }
 
     try {

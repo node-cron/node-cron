@@ -1,19 +1,14 @@
 import convertExpression from '../conversion/index';
 import { isNthWeekdayToken } from '../../time/day-of-week';
 import { resolveNickname } from '../conversion/nicknames';
+import { normalizeExpression } from '../conversion/normalize';
 
 const validationRegex = /^(?:\d+|\*|\*\/\d+)$/;
 
-// Characters allowed in a raw expression. `#` is permitted for the day-of-week
-// `<weekday>#<nth>` token and `?` for the Quartz no-specific-value alias in the
-// day fields; field-level validation rejects either elsewhere.
+// Characters allowed in a normalized expression. `#` is permitted for the
+// day-of-week `<weekday>#<nth>` token and `?` for the Quartz no-specific-value
+// alias in the day fields; field-level validation rejects either elsewhere.
 const ALLOWED_CHARS_REGEX = /^[a-zA-Z0-9-*/,#? ]+$/;
-
-// Shared by validate() and validateDetailed() so both agree on field count
-// and on how extra/leading spaces are handled before splitting into fields.
-function splitFields(resolved: string): string[] {
-    return resolved.replace(/\s{2,}/g, ' ').trim().split(' ');
-}
 
 /**
  * @param {string} expression The Cron-Job expression.
@@ -236,12 +231,12 @@ export function validateDetailed(pattern: string): DetailedValidation {
     if (typeof pattern !== 'string')
         return { valid: false, errors: [{ field: 'expression', message: 'pattern must be a string' }] };
 
-    const resolved = resolveNickname(pattern);
+    const resolved = normalizeExpression(resolveNickname(pattern));
 
     if (!ALLOWED_CHARS_REGEX.test(resolved))
         return { valid: false, errors: [{ field: 'expression', value: pattern, message: 'pattern includes illegal characters' }] };
 
-    const raw = splitFields(resolved);
+    const raw = resolved.split(' ');
     if (raw.length !== 5 && raw.length !== 6)
         return { valid: false, errors: [{ field: 'expression', value: pattern, message: `expected 5 or 6 fields but got ${raw.length}` }] };
 
@@ -299,12 +294,12 @@ function validate(pattern) {
     if (typeof pattern !== 'string')
         throw new TypeError('pattern must be a string!');
 
-    const resolved = resolveNickname(pattern);
+    const resolved = normalizeExpression(resolveNickname(pattern));
 
     if (!ALLOWED_CHARS_REGEX.test(resolved))
         throw new TypeError('pattern includes illegal characters!');
 
-    const raw = splitFields(resolved);
+    const raw = resolved.split(' ');
     if (raw.length !== 5 && raw.length !== 6)
         throw new Error(`expected 5 or 6 fields but got ${raw.length}`);
 
