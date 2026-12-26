@@ -83,7 +83,7 @@ export class Runner {
   coordinatorTtl: number;
   onSkipped: OnSkippedFn;
   unref: boolean;
-  private activeRuns = 0;
+  private activeRuns = new Set<Execution>();
   // Kept across stop()/start(): a run still in progress must keep blocking
   // overlaps after a restart.
   private lastExecution?: TrackedPromise<any>;
@@ -326,15 +326,20 @@ export class Runner {
    * never settles.
    */
   hasActiveRuns(): boolean {
-    return this.activeRuns > 0;
+    return this.activeRuns.size > 0;
+  }
+
+  /** Ids of the runs reported by hasActiveRuns(). */
+  activeRunIds(): string[] {
+    return [...this.activeRuns].map((execution) => execution.id);
   }
 
   private async invoke(date: Date, execution: Execution): Promise<any> {
-    this.activeRuns++;
+    this.activeRuns.add(execution);
     try {
       return await this.onMatch(date, execution);
     } finally {
-      this.activeRuns--;
+      this.activeRuns.delete(execution);
     }
   }
 
@@ -369,6 +374,9 @@ export class Runner {
       reason: 'invoked'
     }
     try {
+      // A manual run has no delay to wait, so it is active from here on, which
+      // lets 'execution:started' listeners already see it.
+      this.activeRuns.add(execution);
       const shouldExecute = await this.beforeRun(date, execution);
       if(!shouldExecute) return;
       execution.startedAt = new Date();
@@ -378,8 +386,11 @@ export class Runner {
     } catch (error: any){
       execution.finishedAt = new Date();
       execution.error = error;
+      this.activeRuns.delete(execution);
       this.onError(date, error, execution);
       return;
+    } finally {
+      this.activeRuns.delete(execution);
     }
 
     try {
