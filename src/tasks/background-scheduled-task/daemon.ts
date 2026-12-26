@@ -22,12 +22,12 @@ export async function startDaemon(message: any): Promise<InlineScheduledTask> {
 
     task.on('task:started', (context => sendEvent('task:started', context)));
 
-    // The parent waits for a run in flight before killing this process. Tell it
-    // whether there is one: a run cancelled during its random delay has already
+    // The parent waits for the runs in flight before killing this process. Tell
+    // it which ones remain: a run cancelled during its random delay has already
     // sent 'execution:started' but will never settle.
-    task.on('task:stopped', (context => sendEvent('task:stopped', context, { executing: task.hasActiveRuns() })));
+    task.on('task:stopped', (context => sendEvent('task:stopped', context, { activeRunIds: task.activeRunIds() })));
 
-    task.on('task:destroyed', (context => sendEvent('task:destroyed', context, { executing: task.hasActiveRuns() })));
+    task.on('task:destroyed', (context => sendEvent('task:destroyed', context, { activeRunIds: task.activeRunIds() })));
 
     task.on('execution:started', (context => sendEvent('execution:started', context)));
 
@@ -77,7 +77,7 @@ async function importTaskModule(path: string) {
   }
 }
 
-function sendEvent(event: TaskEvent, context: TaskContext, extra?: { executing: boolean }) {
+function sendEvent(event: TaskEvent, context: TaskContext, extra?: { activeRunIds: string[] }) {
   const message: any = { event: event, context: safelySerializeContext(context), ...extra };
 
   if(context.execution?.error){

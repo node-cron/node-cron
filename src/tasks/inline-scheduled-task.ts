@@ -60,14 +60,14 @@ export class InlineScheduledTask implements ScheduledTask {
       missedExecutionTolerance: options?.missedExecutionTolerance,
       logger: this.logger,
       beforeRun: (date: Date, execution: Execution) => {
-        if(execution.reason === 'scheduled'){
+        if (execution.reason === 'scheduled') {
           this.changeState('running');
         }
         this.emit('execution:started', this.createContext(date, execution));
         return true;
       },
       onFinished: (date: Date, execution: Execution) => {
-        if(execution.reason === 'scheduled'){
+        if (execution.reason === 'scheduled') {
           this.changeState('idle');
         }
         this.recordLastRun(execution);
@@ -145,6 +145,11 @@ export class InlineScheduledTask implements ScheduledTask {
     return this.getStatus() === 'running';
   }
 
+  isExecuting(): boolean {
+    // isBusy() covers a scheduled run still waiting on its random delay.
+    return this.runner.hasActiveRuns() || this.isBusy();
+  }
+
   runsLeft(): number | undefined {
     if (this.runner.maxExecutions == null) return undefined;
     return Math.max(0, this.runner.maxExecutions - this.runner.runCount);
@@ -204,11 +209,11 @@ export class InlineScheduledTask implements ScheduledTask {
   }
 
   /**
-   * Internal: tells the background daemon's parent whether a run will still
-   * settle after stop().
+   * Internal: tells the background daemon's parent which runs will still settle
+   * after stop().
    */
-  hasActiveRuns(): boolean {
-    return this.runner.hasActiveRuns();
+  activeRunIds(): string[] {
+    return this.runner.activeRunIds();
   }
 
   getStatus(): string {

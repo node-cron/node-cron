@@ -444,9 +444,9 @@ describe('daemon - register', function () {
   });
 
   it.each([
-    { name: 'a run is in progress', maxRandomDelay: 0, path: 'two-seconds-task.js', executing: true },
-    { name: 'the run is still waiting on its random delay', maxRandomDelay: 60000, path: 'dummy-task.js', executing: false },
-  ])('reports executing=$executing on stop when $name', async function ({ maxRandomDelay, path, executing }) {
+    { name: 'a run is in progress', maxRandomDelay: 0, path: 'two-seconds-task.js', active: 1 },
+    { name: 'the run is still waiting on its random delay', maxRandomDelay: 60000, path: 'dummy-task.js', active: 0 },
+  ])('reports $active active runs on stop when $name', async function ({ maxRandomDelay, path, active }) {
     messages = [];
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     try {
@@ -462,8 +462,8 @@ describe('daemon - register', function () {
 
       await onMessage.fn({ command: 'task:destroy' });
 
-      expect(messages.find(m => m.event === 'task:stopped').executing).toBe(executing);
-      expect(messages.find(m => m.event === 'task:destroyed').executing).toBe(executing);
+      expect(messages.find(m => m.event === 'task:stopped').activeRunIds).toHaveLength(active);
+      expect(messages.find(m => m.event === 'task:destroyed').activeRunIds).toHaveLength(active);
       expect(task.getStatus()).toBe('destroyed');
     } finally {
       random.mockRestore();
