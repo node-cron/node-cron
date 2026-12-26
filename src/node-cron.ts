@@ -173,10 +173,6 @@ export const validateDetailed = validateDetailedExpression;
  */
 export const parse = parseExpression;
 
-function hasActiveRuns(task: ScheduledTask): boolean {
-  return (task as InlineScheduledTask | BackgroundScheduledTask).hasActiveRuns();
-}
-
 /**
  * Stops all registered tasks, waits for any in-progress executions to finish,
  * scheduled or manual (up to `timeout` ms), then destroys all tasks. Returns a
@@ -189,6 +185,7 @@ export async function shutdown(timeout = 5000): Promise<void> {
   const tasks = registry.all();
   const pending: Promise<any>[] = [];
   const cleanups: (() => void)[] = [];
+  const settlers = new Map<ScheduledTask, () => void>();
 
   for (const task of tasks.values()) {
     // Armed before stop() so a run finishing in that window is still caught.
@@ -199,22 +196,23 @@ export async function shutdown(timeout = 5000): Promise<void> {
         task.off('execution:failed', onSettled);
       };
       const onSettled = () => {
-        if (hasActiveRuns(task)) return;
+        if (task.isExecuting()) return;
         cleanup();
         resolve();
       };
       cleanups.push(cleanup);
       task.on('execution:finished', onSettled);
       task.on('execution:failed', onSettled);
+      settlers.set(task, onSettled);
     });
 
     // Read before stop(), which flips the status away from 'running' at once.
-    // The status alone misses manual runs, and overlapping runs once the first
-    // of them has settled.
-    const busy = task.isBusy() || hasActiveRuns(task);
+    const busy = task.isExecuting();
 
+    // stop() cancels a run still waiting on its random delay, which then reports
+    // no event, so look again once it is done.
     // A rejected stop()/destroy() left unhandled would crash the process.
-    Promise.resolve(task.stop()).catch((error: any) => {
+    Promise.resolve(task.stop()).then(() => settlers.get(task)?.()).catch((error: any) => {
       logger.error(`Error stopping task "${task.name}" during shutdown: ${error?.message ?? error}`);
     });
 

@@ -28,7 +28,7 @@ function makeRejectingTask(id: string, stopRejectsWith: any = new Error('Stop op
     id,
     name: id,
     isBusy: () => false,
-    hasActiveRuns: () => false,
+    isExecuting: () => false,
     getStatus: () => state,
     stop: () => Promise.reject(stopRejectsWith),
     destroy: () => { state = 'destroyed'; return Promise.reject(destroyRejectsWith); },
@@ -172,6 +172,27 @@ describe('shutdown', () => {
 
     finish();
     await closing;
+  });
+
+  it('does not wait for a run that stop() cancels during its random delay', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const run = vi.fn();
+      const task = createTask('* * * * * *', run, { maxRandomDelay: 60000, logger: noopLogger });
+      task.start();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(task.isExecuting()).toBe(true);
+
+      const { closing, isClosed } = startShutdown(30000);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(isClosed()).toBe(true);
+      expect(run).not.toHaveBeenCalled();
+      await closing;
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
   });
 
   describe('overlapping runs of one task', () => {
