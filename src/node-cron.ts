@@ -96,7 +96,7 @@ export function createTask(expression: string, func: TaskFn | string, options?: 
     // failing fast at schedule time rather than at the first fire.
 
     let task: ScheduledTask;
-    if(func instanceof Function){
+    if(typeof func === 'function'){
       task = new InlineScheduledTask(expression, func, options);
     } else {
       const taskPath = solvePath(func);
