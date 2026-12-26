@@ -174,9 +174,9 @@ export const validateDetailed = validateDetailedExpression;
 export const parse = parseExpression;
 
 /**
- * Stops all registered tasks, waits for any in-progress executions to finish
- * (up to `timeout` ms), then destroys all tasks. Returns a Promise that
- * resolves when everything is cleaned up.
+ * Stops all registered tasks, waits for any in-progress executions to finish,
+ * scheduled or manual (up to `timeout` ms), then destroys all tasks. Returns a
+ * Promise that resolves when everything is cleaned up.
  *
  * @param timeout - Maximum milliseconds to wait for in-progress executions.
  *   Defaults to 5000.
@@ -185,28 +185,34 @@ export async function shutdown(timeout = 5000): Promise<void> {
   const tasks = registry.all();
   const pending: Promise<any>[] = [];
   const cleanups: (() => void)[] = [];
+  const settlers = new Map<ScheduledTask, () => void>();
 
   for (const task of tasks.values()) {
     // Armed before stop() so a run finishing in that window is still caught.
+    // Runs can overlap, so one of them settling is not enough.
     const wait = new Promise<void>(resolve => {
       const cleanup = () => {
         task.off('execution:finished', onSettled);
         task.off('execution:failed', onSettled);
       };
       const onSettled = () => {
+        if (task.isExecuting()) return;
         cleanup();
         resolve();
       };
       cleanups.push(cleanup);
-      task.once('execution:finished', onSettled);
-      task.once('execution:failed', onSettled);
+      task.on('execution:finished', onSettled);
+      task.on('execution:failed', onSettled);
+      settlers.set(task, onSettled);
     });
 
     // Read before stop(), which flips the status away from 'running' at once.
-    const busy = task.isBusy();
+    const busy = task.isExecuting();
 
+    // stop() cancels a run still waiting on its random delay, which then reports
+    // no event, so look again once it is done.
     // A rejected stop()/destroy() left unhandled would crash the process.
-    Promise.resolve(task.stop()).catch((error: any) => {
+    Promise.resolve(task.stop()).then(() => settlers.get(task)?.()).catch((error: any) => {
       logger.error(`Error stopping task "${task.name}" during shutdown: ${error?.message ?? error}`);
     });
 
