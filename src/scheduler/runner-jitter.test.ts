@@ -36,6 +36,31 @@ describe('several runs waiting on maxRandomDelay', function () {
     expect(onMatch).not.toHaveBeenCalled();
   });
 
+  it('stop() settles a cancelled run so the coordinator can release it', async function () {
+    const onMatch = vi.fn();
+    const onComplete = vi.fn();
+    runner = new Runner(new TimeMatcher('* * * * * *'), onMatch, {
+      maxRandomDelay,
+      coordinatorKeyPrefix: 'job',
+      runCoordinator: {
+        shouldRun: () => true,
+        onComplete,
+      },
+    });
+
+    runner.start();
+    // The 1s slot is elected and then waits out its 5s random delay.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onMatch).not.toHaveBeenCalled();
+
+    runner.stop();
+    await vi.advanceTimersByTimeAsync(maxRandomDelay);
+
+    expect(onMatch).not.toHaveBeenCalled();
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith('job:2026-01-01T00:00:01.000Z');
+  });
+
   it('runs each of them once and stops tracking it', async function () {
     const onMatch = vi.fn();
     runner = new Runner(new TimeMatcher('* * * * * *'), onMatch, { maxRandomDelay });
