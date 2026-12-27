@@ -111,6 +111,15 @@ describe('validateDetailed', function () {
     expect(result.errors[0].message).toMatch(/impossible day of month/);
   });
 
+  it('reports a day-of-month token that never resolves in the given month', function () {
+    for (const pattern of ['0 0 31W 4 *', '0 0 L-30 4 *']) {
+      const result = validateDetailed(pattern);
+      expect(result.valid).toBe(false);
+      expect(result.errors[0].field).toBe('dayOfMonth');
+      expect(result.errors[0].message).toMatch(/impossible day of month/);
+    }
+  });
+
   it('accepts Feb 29 as a possible day-of-month/month combination', function () {
     const result = validateDetailed('0 0 29 2 *');
     expect(result.valid).toBe(true);

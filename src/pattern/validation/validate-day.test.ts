@@ -187,12 +187,23 @@ describe('pattern-validation', function() {
             }).toThrow(/31 4,6 is an impossible day of month for the given month/);
         });
 
-        it('should not check the combination when day-of-month uses a date-dependent token', function() {
+        it.each([
+            '30W 2', '31W 2', '31W 4', '31W 4,6',
+            'L-29 2', 'L-30 2', 'L-30 4', 'L-30 4,6',
+            '31,31W 4', '30W,L-29 2',
+        ])('should fail when a W or L-n token never resolves to a day (%s)', function(fields) {
             expect(() => {
-                validate('0 0 L 2 *');
-            }).not.toThrow();
+                validate(`0 0 ${fields} *`);
+            }).toThrow(`${fields} is an impossible day of month for the given month`);
+        });
+
+        it.each([
+            'L 2', 'LW 2', '29W 2', 'L-28 2',
+            '30W 4', 'L-29 4', '31W 1', 'L-30 1',
+            '31W 4,5', 'L-30 2,3', '31W,L 4', '15,31W 4',
+        ])('should not fail when a W or L-n token resolves to a day in some year (%s)', function(fields) {
             expect(() => {
-                validate('0 0 30W 2 *');
+                validate(`0 0 ${fields} *`);
             }).not.toThrow();
         });
 
