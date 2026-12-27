@@ -19,6 +19,8 @@ export async function startDaemon(message: any): Promise<InlineScheduledTask> {
     }
 
     const task = new InlineScheduledTask(message.cron, script.task, options);
+    // Runs already done by a previous daemon count toward maxExecutions.
+    task.runner.runCount = message.runCount ?? 0;
 
     task.on('task:started', (context => sendEvent('task:started', context)));
 
