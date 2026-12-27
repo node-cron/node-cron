@@ -678,6 +678,32 @@ describe('BackgroundScheduledTask', function() {
       expect(task.forkProcess).toBeUndefined();
     });
 
+    it.each(['stop', 'destroy'] as const)('kills the daemon on %s() once the last overlapping run settles', async function(operation){
+      const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
+      const report = (event: string, state: string) => fakeChildProcess.emit('message', {
+        event, activeRunIds: ['a', 'b'], context: { date: new Date(), task: { state } }
+      });
+
+      fakeChildProcess.send.mockImplementation((msg: any) => {
+        if (msg.command === 'task:start') task.emitter.emit('task:started');
+        if (msg.command === 'task:stop' || msg.command === 'task:destroy') report('task:stopped', 'stopped');
+        if (msg.command === 'task:destroy') report('task:destroyed', 'destroyed');
+      });
+
+      await task.start();
+      task.emitter.emit('execution:started', { execution: { id: 'a', reason: 'scheduled' } } as any);
+      task.emitter.emit('execution:started', { execution: { id: 'b', reason: 'scheduled' } } as any);
+
+      await task[operation]();
+
+      task.emitter.emit('execution:finished', { execution: { id: 'a', reason: 'scheduled' } } as any);
+      expect(fakeChildProcess.kill).not.toHaveBeenCalled();
+
+      task.emitter.emit('execution:finished', { execution: { id: 'b', reason: 'scheduled' } } as any);
+      expect(fakeChildProcess.kill).toHaveBeenCalledTimes(1);
+      expect(task.forkProcess).toBeUndefined();
+    });
+
     it.each(['stop', 'destroy'] as const)('kills the daemon right away on %s() when the announced run was cancelled during its random delay', async function(operation){
       const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');
       const report = (event: string, state: string) => fakeChildProcess.emit('message', {
