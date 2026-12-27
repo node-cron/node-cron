@@ -237,9 +237,9 @@ class BackgroundScheduledTask implements ScheduledTask{
 
     const context = this.createContext(new Date());
     context.error = erro;
-    this.emitter.emit('task:failed', context);
-
+    // A task:failed listener may call start() synchronously.
     this.forkProcess = undefined;
+    this.emitter.emit('task:failed', context);
   }
 
   start(): Promise<void> {
