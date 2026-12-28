@@ -1,7 +1,7 @@
 {{/*
   Standalone template for @goreleaser/sponsors, rendered into src/sponsors.md
   between the <!-- sponsors:begin --> / <!-- sponsors:end --> markers by:
-     npx -y @goreleaser/sponsors apply sponsors.json sponsors.tpl.md src/sponsors.md
+     npx -y @goreleaser/sponsors apply sponsors.json docs/sponsors.tpl.md docs/src/sponsors.md
   Data: .Sponsors, .Tiers, .ByTier. Sponsor fields: .Name .Website .Image .LogoWithSize(size).
 */ -}}
 <!-- auto-generated from sponsors.tpl.md by @goreleaser/sponsors, do not edit by hand -->

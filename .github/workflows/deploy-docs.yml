@@ -1,0 +1,25 @@
+name: Deploy docs
+
+# The host publishes nodecron.com from the docs-live branch, so the site does not
+# describe unreleased features. publish.yml calls this after a release. Run it by
+# hand from main to publish a fix between releases: that publishes everything in
+# main, including docs of features not yet on npm.
+on:
+  workflow_call:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    if: github.repository == 'node-cron/node-cron' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Move docs-live to this commit
+        run: git push origin HEAD:refs/heads/docs-live
