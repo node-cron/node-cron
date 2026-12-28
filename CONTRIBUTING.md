@@ -2,6 +2,28 @@
 
 Thanks for taking the time to contribute! This guide covers the basics.
 
+## Before you open a pull request
+
+**Open an issue first, and link it from your pull request.** Pull requests for
+fixes or features without an issue may be closed without review. Typo and
+documentation fixes are exempt.
+
+Bug reports are always welcome, whether or not you plan to fix them.
+
+For the pull request itself:
+
+- **One problem per pull request.** Keep the diff proportional to it, with no
+  unrelated refactors or formatting changes.
+- **Don't take over** an issue that already has an open pull request.
+- **You own what you submit.** AI tools are fine, but you must understand the
+  change, have run it yourself, and be able to answer review questions.
+- **Disclose AI use.** If AI helped with a pull request or an issue, say which
+  tool and model you used.
+- **Keep "Allow edits by maintainers" enabled**, so small adjustments don't
+  need another round trip.
+
+If you work with an AI agent, it must follow [AGENTS.md](./AGENTS.md).
+
 ## Ground rules
 
 - **Zero runtime dependencies.** This is part of node-cron's identity. PRs that
@@ -42,15 +64,18 @@ We follow the fork-and-pull model:
 
 1. Fork the repo and create a branch from `main`.
 2. Make your change with tests. Run `npm run check` and make sure it's green.
-3. Open a pull request against `main` with a clear description of the problem
-   and the fix. Reference any related issue.
+3. Open a pull request against `main`, linking the issue.
+4. Use a [Conventional Commits](https://www.conventionalcommits.org) title
+   (`fix: ...`, `feat: ...`). Pull requests are squash-merged and CI checks the
+   title.
 
 CI runs lint and the test suite on Node 20, 22 and 24 (and once under a non-UTC
 timezone to guard timezone independence). All checks must pass.
 
 ## Reporting bugs
 
-Open an issue using the bug report template. A minimal reproduction, your
-Node.js version, and how you run your app (plain `node`, `tsx`, a bundler, etc.)
-make bugs far easier to fix — see [SECURITY.md](./SECURITY.md) for security
-issues, which should **not** be reported publicly.
+Open an issue using the bug report template. A minimal reproduction through the
+public API, where you ran into the problem, your Node.js version, and how you
+run your app (plain `node`, `tsx`, a bundler, etc.) make bugs far easier to fix.
+For security issues, see [SECURITY.md](./SECURITY.md): those should **not** be
+reported publicly.
