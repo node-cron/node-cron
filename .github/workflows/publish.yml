@@ -52,3 +52,10 @@ jobs:
         # `inputs.dist_tag` comes from workflow_dispatch (chosen) or workflow_call
         # (defaults to latest).
         run: npm publish --provenance --tag "${{ inputs.dist_tag }}"
+
+  docs:
+    needs: publish
+    if: inputs.dist_tag == 'latest'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/deploy-docs.yml

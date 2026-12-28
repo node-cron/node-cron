@@ -49,6 +49,9 @@ jobs:
       - name: Apply template to README (replaces content between the sponsors markers)
         run: '"$RUNNER_TEMP/sponsors" apply sponsors.json sponsors.tpl.md README.md'
 
+      - name: Apply template to the sponsors page of the site
+        run: '"$RUNNER_TEMP/sponsors" apply sponsors.json docs/sponsors.tpl.md docs/src/sponsors.md'
+
       - name: Open a PR if the sponsor list changed
         uses: peter-evans/create-pull-request@v8
         with:

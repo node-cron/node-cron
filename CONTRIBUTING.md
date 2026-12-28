@@ -55,6 +55,10 @@ npm install
 | `npm run build`  | Build the dual ESM/CJS bundle with Rollup     |
 | `npm run check`  | Lint + test (run this before opening a PR)    |
 
+The documentation site is in `docs/`. Update it in the same pull request as the
+change it describes. To preview it: `cd docs && npm ci && npm run docs:dev`.
+It is published when a release goes out.
+
 Tests run against the TypeScript source. Background-task tests mock
 `child_process.fork`; the real fork path is exercised against the built output.
 

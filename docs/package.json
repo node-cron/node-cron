@@ -1,0 +1,29 @@
+{
+  "name": "node-cron-docs",
+  "version": "1.0.0",
+  "scripts": {
+    "docs:dev": "vitepress dev",
+    "docs:build": "vitepress build",
+    "docs:preview": "vitepress preview",
+    "build": "npm run docs:build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/node-cron/node-cron-site.git"
+  },
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/node-cron/node-cron-site/issues"
+  },
+  "homepage": "https://github.com/node-cron/node-cron-site#readme",
+  "description": "",
+  "devDependencies": {
+    "vitepress": "^1.6.4",
+    "vitepress-plugin-llms": "^1.13.1"
+  },
+  "dependencies": {
+    "cron-translate": "^2.1.0"
+  },
+  "private": true
+}
