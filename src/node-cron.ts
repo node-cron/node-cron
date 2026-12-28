@@ -173,13 +173,16 @@ export const validateDetailed = validateDetailedExpression;
  */
 export const parse = parseExpression;
 
+// setTimeout fires a longer delay (about 24.8 days), such as Infinity, after 1 ms.
+const MAX_TIMER_DELAY = 2 ** 31 - 1;
+
 /**
  * Stops all registered tasks, waits for any in-progress executions to finish,
  * scheduled or manual (up to `timeout` ms), then destroys all tasks. Returns a
  * Promise that resolves when everything is cleaned up.
  *
  * @param timeout - Maximum milliseconds to wait for in-progress executions.
- *   Defaults to 5000.
+ *   Defaults to 5000. Pass `Infinity` to wait until they finish.
  */
 export async function shutdown(timeout = 5000): Promise<void> {
   const tasks = registry.all();
@@ -226,7 +229,7 @@ export async function shutdown(timeout = 5000): Promise<void> {
     if (pending.length) {
       await Promise.race([
         Promise.allSettled(pending),
-        new Promise(r => { timeoutId = setTimeout(r, timeout); })
+        new Promise(r => { timeoutId = setTimeout(r, Math.min(timeout, MAX_TIMER_DELAY)); })
       ]);
     }
   } finally {

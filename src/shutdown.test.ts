@@ -547,3 +547,25 @@ it('removes shutdown listeners when a busy task reaches its deadline', async () 
         vi.useRealTimers();
     }
 });
+
+it.each([Infinity, 2 ** 31])('waits for a busy task when the timeout is %s', async (timeout) => {
+    vi.useFakeTimers();
+    let finish!: () => void;
+    const task = createTask('* * * * * *', () => new Promise<void>(resolve => { finish = resolve; }), { logger: noopLogger });
+    try {
+        task.start();
+        await vi.advanceTimersByTimeAsync(1000);
+        let closed = false;
+        const closing = shutdown(timeout).then(() => { closed = true; });
+
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(closed).toBe(false);
+
+        finish();
+        await closing;
+        expect(vi.getTimerCount()).toBe(0);
+    } finally {
+        task.destroy();
+        vi.useRealTimers();
+    }
+});
