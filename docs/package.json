@@ -20,10 +20,13 @@
   "description": "",
   "devDependencies": {
     "vitepress": "^1.6.4",
-    "vitepress-plugin-llms": "^1.13.1"
+    "vitepress-plugin-llms": "^1.16.0"
   },
   "dependencies": {
     "cron-translate": "^2.1.0"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "vite": "^6.4.6"
+  }
 }
