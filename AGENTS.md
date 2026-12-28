@@ -43,6 +43,20 @@ A non-trivial feature needs an agreed design in its issue before any code.
 Discuss, in this order: the developer experience (how it feels to call it), the
 public interfaces, then the behavior and edge cases, then the internals.
 
+## Documentation
+
+The site (nodecron.com) lives in `docs/`, with its own `package.json`.
+
+- A change to the public API, behavior, defaults or errors updates the affected
+  pages in the same pull request.
+- Functions go in `docs/src/api-reference.md`, `ScheduledTask` methods in
+  `task-lifecycle.md`, events in `event-listening.md` and task options in
+  `scheduling-options.md`. `src/docs.test.ts` enforces this.
+- Search `docs/` and `README.md` for the old behavior before calling it done.
+  The test cannot catch a page that became wrong.
+- If no page needs to change, say so in the pull request.
+- Check the site builds: `cd docs && npm ci && npm run build`.
+
 ## Code conventions
 
 - **TypeScript, ESM-first, zero runtime dependencies.** Zero dependencies is

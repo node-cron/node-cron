@@ -241,11 +241,11 @@ Pass `undefined` to clear it. A per-task coordinator can be set via the [`runCoo
 
 ## `shutdown(timeout?)`
 
-Gracefully tears down **every** registered task: stops each one, waits for any in-flight run to settle (up to `timeout`), then destroys them all and clears the registry. Returns a `Promise` that resolves once teardown is complete. Call it from a signal handler so a redeploy or Ctrl-C doesn't cut a running job in half.
+Gracefully tears down **every** registered task: stops each one, waits for in-progress runs, scheduled or manual, to settle (up to `timeout`), then destroys them all and clears the registry. Returns a `Promise` that resolves once teardown is complete. Call it from a signal handler so a redeploy or Ctrl-C doesn't cut a running job in half.
 
 | Name      | Type     | Default | Description                                                        |
 | --------- | -------- | ------- | ------------------------------------------------------------------ |
-| `timeout` | `number` | `5000`  | Max time (ms) to wait for busy tasks to finish before destroying them. Tasks that are idle don't wait. |
+| `timeout` | `number` | `5000`  | Max time (ms) to wait for executing tasks to finish before destroying them. Tasks that are idle don't wait. |
 
 ```js
 import { shutdown } from 'node-cron';

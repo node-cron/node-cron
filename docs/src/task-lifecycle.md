@@ -83,6 +83,7 @@ export interface ScheduledTask {
   match(date: Date): boolean;
   msToNext(): number | null;
   isBusy(): boolean;
+  isExecuting(): boolean;
   runsLeft(): number | undefined;
   getPattern(): string;
   lastRun(): LastRun | null;
@@ -204,10 +205,29 @@ task.msToNext(); // e.g. 1830000
 
 ### `isBusy()`
 
-`true` while an execution is in progress (the task is in the `running` state), `false` otherwise. Useful before triggering work or shutting down.
+`true` while a **scheduled** execution is in progress (the task is in the `running` state), `false` otherwise. Manual `execute()` runs don't count: use [`isExecuting()`](#isexecuting) to include them.
 
 ```js
-if (!task.isBusy()) await task.execute();
+if (task.isBusy()) console.log('scheduled run in progress');
+```
+
+### `isExecuting()`
+
+`true` while **any** run is in progress, scheduled or manual ([`execute()`](#execute)), `false` otherwise. It is read-only and never changes `getStatus()`, `isBusy()`, `noOverlap` or `maxExecutions`.
+
+If `isBusy()` is `true`, `isExecuting()` is `true` too, but not the other way around:
+
+| Situation                              | `getStatus()`                  | `isBusy()` | `isExecuting()` |
+| -------------------------------------- | ------------------------------ | ---------- | --------------- |
+| Scheduled run in progress              | `running`                      | `true`     | `true`          |
+| Manual `execute()` in progress         | unchanged (`idle` / `stopped`) | `false`    | `true`          |
+| Scheduled run still going after `stop()` | `stopped`                    | `false`    | `true`          |
+| Nothing running                        | `idle` / `stopped`             | `false`    | `false`         |
+
+When runs overlap it stays `true` until the last one ends. A scheduled run waiting on [`maxRandomDelay`](/scheduling-options) also counts.
+
+```js
+if (!task.isExecuting()) await task.execute();
 ```
 
 ### `runsLeft()`
