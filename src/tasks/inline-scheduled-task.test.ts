@@ -326,6 +326,28 @@ describe('InlineScheduledTask', function() {
     expect(captured.errors.length).toBe(0);
   });
 
+  it.each(['start', 'destroy'] as const)('ignores %s() from a task:stopped listener during destroy()', function(action){
+    const task = new InlineScheduledTask('* * * * * *', () => {});
+    const events: string[] = [];
+    task.on('task:started', () => { events.push('started'); });
+    task.on('task:destroyed', () => { events.push('destroyed'); });
+    task.once('task:stopped', () => {
+      events.push(task.getStatus());
+      task[action]();
+    });
+
+    try {
+      task.start();
+      task.destroy();
+
+      expect(task.runner.isStopped()).toBe(true);
+      expect(task.getStatus()).toBe('destroyed');
+      expect(events).toEqual(['started', 'stopped', 'destroyed']);
+    } finally {
+      task.runner.stop();
+    }
+  });
+
   it('stop() after destroy() is a no-op', function(){
     const task = new InlineScheduledTask('* * * * * *', ()=> {});
     task.destroy();
