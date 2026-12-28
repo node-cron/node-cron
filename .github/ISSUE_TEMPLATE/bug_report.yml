@@ -64,3 +64,10 @@ body:
     attributes:
       label: Logs / error output
       render: shell
+  - type: input
+    id: ai-use
+    attributes:
+      label: AI use
+      description: Which AI tool and model helped you write this? Write "none" if you didn't use one.
+    validations:
+      required: true
