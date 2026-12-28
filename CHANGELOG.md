@@ -6,6 +6,23 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 <!-- Unreleased changes are staged in the open release-please PR, not here. -->
 
+## [4.7.0](https://github.com/node-cron/node-cron/compare/v4.6.2...v4.7.0) (2026-12-28)
+
+
+### Added
+
+* add isExecuting() to observe scheduled and manual runs ([#675](https://github.com/node-cron/node-cron/issues/675)) ([bd725e7](https://github.com/node-cron/node-cron/commit/bd725e777effe384d74afa3762439e402ba159a2)), refs [#611](https://github.com/node-cron/node-cron/issues/611)
+
+
+### Fixed
+
+* accept tab-separated cron expressions ([#671](https://github.com/node-cron/node-cron/issues/671)) ([4010421](https://github.com/node-cron/node-cron/commit/4010421d4339570e982590395a95f13da8bcfea7))
+* match complete month and weekday names ([#644](https://github.com/node-cron/node-cron/issues/644)) ([93cad07](https://github.com/node-cron/node-cron/commit/93cad07ba0b7ed9a2eeb12fd77d1ce1bb54d202b))
+* reject inverted ranges with an out-of-range endpoint ([#640](https://github.com/node-cron/node-cron/issues/640)) ([fdf8a62](https://github.com/node-cron/node-cron/commit/fdf8a62ac8d2019a7982907b02ce2e9cc0a5a02b))
+* reject malformed tokens containing an asterisk ([#650](https://github.com/node-cron/node-cron/issues/650)) ([7ffd5a4](https://github.com/node-cron/node-cron/commit/7ffd5a478378848ce49f3a974bf1b65549007fd7))
+* transition task state to idle before emitting execution:failed ([#669](https://github.com/node-cron/node-cron/issues/669)) ([b000268](https://github.com/node-cron/node-cron/commit/b000268f1624469dac1bad011f0b6ac0fbc65782))
+* wait for manual and overlapping runs in shutdown() ([#668](https://github.com/node-cron/node-cron/issues/668)) ([86ce293](https://github.com/node-cron/node-cron/commit/86ce29318d1c0411d88ef411e7803284edd0d99f))
+
 ## [4.6.2](https://github.com/node-cron/node-cron/compare/v4.6.1...v4.6.2) (2026-12-24)
 
 
