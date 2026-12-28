@@ -75,7 +75,7 @@
     "@types/node": "^22.15.3",
     "@typescript-eslint/eslint-plugin": "^8.32.0",
     "@typescript-eslint/parser": "^8.32.0",
-    "@vitest/coverage-v8": "^4.1.9",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.5.0",
     "globals": "^17.15.0",
     "rollup": "^4.62.0",
