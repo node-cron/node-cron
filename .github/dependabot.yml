@@ -1,40 +1,44 @@
 version: 2
 
+# One pull request a month with every update. Majors listed under ignore need
+# work before they can be adopted.
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+      include: scope
+
 updates:
   - package-ecosystem: npm
     directory: /
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: build
-      include: scope
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
     groups:
-      dev-dependencies:
-        update-types: [minor, patch]
       security:
         applies-to: security-updates
         patterns: ["*"]
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Vitest 5 requires Node 22.12, and the package supports Node 20.
+      - dependency-name: vitest
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitest/coverage-v8"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /docs
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: build
-      include: scope
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
     groups:
-      docs-dependencies:
-        update-types: [minor, patch]
       docs-security:
         applies-to: security-updates
         patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: ci
-    groups:
-      actions:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
