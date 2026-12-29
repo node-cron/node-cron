@@ -84,6 +84,7 @@ export class Runner {
   onSkipped: OnSkippedFn;
   unref: boolean;
   private activeRuns = new Set<Execution>();
+  private startGeneration = 0;
   // Kept across stop()/start(): a run still in progress must keep blocking
   // overlaps after a restart.
   private lastExecution?: TrackedPromise<any>;
@@ -164,6 +165,7 @@ export class Runner {
   }
 
   start() {
+    const generation = ++this.startGeneration;
     this.running = true;
     // The slot the current heartbeat is armed for.
     let expectedNextExecution: Date = this.timeMatcher.getNextMatch(nowWithoutMs());
@@ -177,6 +179,11 @@ export class Runner {
     };
 
     const runTask = async (date: Date): Promise<void> => {
+      // The coordinator may grant a slot after stop() or after a subsequent
+      // start(). Do not execute a slot belonging to an earlier scheduler run.
+      // Returning here still lets runCoordinated release the acquired lease.
+      if (!this.running || generation !== this.startGeneration) return;
+
       const execution: Execution = {
         id: createID(),
         reason: 'scheduled'
