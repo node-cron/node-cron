@@ -61,6 +61,22 @@ describe('several runs waiting on maxRandomDelay', function () {
     expect(onComplete).toHaveBeenCalledWith('job:2026-01-01T00:00:01.000Z');
   });
 
+  it('stop() releases the lease of every pending run', async function () {
+    const released: string[] = [];
+    runner = new Runner(new TimeMatcher('* * * * * *'), vi.fn(), {
+      maxRandomDelay,
+      coordinatorKeyPrefix: 'job',
+      runCoordinator: { shouldRun: () => true, onComplete: (key) => { released.push(key); } },
+    });
+
+    runner.start();
+    await vi.advanceTimersByTimeAsync(3000);
+    runner.stop();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(released).toEqual([1, 2, 3].map(second => `job:2026-01-01T00:00:0${second}.000Z`));
+  });
+
   it('runs each of them once and stops tracking it', async function () {
     const onMatch = vi.fn();
     runner = new Runner(new TimeMatcher('* * * * * *'), onMatch, { maxRandomDelay });

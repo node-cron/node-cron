@@ -443,6 +443,15 @@ describe('BackgroundScheduledTask', function() {
       expect(task.emitter.listenerCount('task:failed')).toBe(0);
     });
 
+    it('rejects a pending execute() when task:failed carries no error', async function(){
+      const task = await startedTask();
+      const pending = task.execute();
+
+      task.emitter.emit('task:failed', {} as any);
+
+      await expect(pending).rejects.toThrow('Background task failed');
+    });
+
     it('isExecuting() tracks the in-flight run reported by the daemon', async function(){
       const task = await startedTask();
       expect(task.isExecuting()).toBe(false);
@@ -1399,6 +1408,21 @@ describe('BackgroundScheduledTask', function() {
       expect(reply.allowed).toBe(true);
       expect(reply.error).toBeUndefined();
       await task.destroy();
+    });
+
+    it('releases a lease reported by a daemon that stop() already killed', async function () {
+      const coordinator = makeCoordinator();
+      const task = await startDistributed(coordinator);
+      fakeChildProcess.send.mockImplementation((msg: any) => {
+        if (msg.command === 'task:stop') task.emitter.emit('task:stopped');
+      });
+
+      await task.stop();
+      fakeChildProcess.emit('message', { type: 'coordinator:complete', key: 'job:t' });
+      await wait(10);
+
+      expect(fakeChildProcess.kill).toHaveBeenCalled();
+      expect(coordinator.calls.onComplete).toEqual(['job:t']);
     });
 
     it('replies allowed:false when not elected', async function () {
