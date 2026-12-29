@@ -1,24 +1,26 @@
 ---
 outline: deep
 title: Fastify (@node-cron/fastify)
-description: Schedule jobs in Fastify with @node-cron/fastify, the official node-cron plugin. Register it like @fastify/schedule and get real cron expressions, distributed-ready scheduling, background tasks in a forked process, timezones and per-execution events.
+description: Schedule jobs in Fastify with @node-cron/fastify, the official node-cron plugin. Declare cron jobs at registration and get distributed-ready scheduling, background tasks in a forked process and per-execution events.
 ---
 
 # Fastify
 
-[`@node-cron/fastify`](https://www.npmjs.com/package/@node-cron/fastify) is the **official** Fastify plugin for node-cron. It registers like [`@fastify/schedule`](https://github.com/fastify/fastify-schedule), the same `fastify.register`, the same `fastify.scheduler` decorator, the same start-on-ready / stop-on-close lifecycle, but backed by node-cron, so jobs are described with **real cron expressions** and you get distributed-ready scheduling, background tasks, timezones and per-execution events.
+[`@node-cron/fastify`](https://www.npmjs.com/package/@node-cron/fastify) is the **official** Fastify plugin for node-cron, an alternative to [`@fastify/schedule`](https://github.com/fastify/fastify-schedule). It keeps a familiar shape, a `fastify.register` call and a `fastify.scheduler` decorator, but the object behind it is node-cron's: a job is a **cron expression** plus a function, with distributed-ready scheduling, background tasks and per-execution events.
 
 ## `@fastify/schedule` vs `@node-cron/fastify`
 
 | | `@fastify/schedule` (toad-scheduler) | `@node-cron/fastify` (node-cron) |
 | --- | --- | --- |
-| `register` + `fastify.scheduler` + lifecycle | yes | yes (same) |
-| Job definition | toad-scheduler `Job` objects | cron expressions (with seconds) |
+| `register` + `fastify.scheduler` | yes | yes (different API) |
+| Job definition | `Job` + `Task` objects, interval or cron | cron expression + function |
+| Cron expressions and timezones | `addCronJob` | every task (`timezone` option) |
+| Declare jobs at registration | no | `tasks` option |
 | [Run once across a fleet](/distributed-coordination) | no | `distributed: true` + a coordinator |
 | [Background tasks](/background-tasks) (forked process) | no | `run: '<file path>'` |
-| IANA timezones (DST-correct) | no | `timezone` option |
 | Per-execution [events](/event-listening) | no | `task.on('execution:*')` |
-| Overlap control / execution caps | limited | `noOverlap`, `maxExecutions` |
+| Overlap control | `preventOverrun` | `noOverlap` |
+| Execution caps | no | `maxExecutions` |
 
 ## Install
 
@@ -157,7 +159,7 @@ The plugin makes a task **coordination-ready**; the per-fire, fleet-wide electio
 
 ## Migrating from `@fastify/schedule`
 
-Registration, the decorator name, and the lifecycle are the same. What changes is how you describe a job: a **cron expression** instead of a toad-scheduler `Job`.
+You swap the registered plugin and keep the `app.scheduler` name, but its API is different: instead of adding a `toad-scheduler` `Job`, you call `schedule()` with a **cron expression** and a function.
 
 ```ts
 // Before — @fastify/schedule + toad-scheduler
@@ -174,10 +176,10 @@ app.scheduler.addSimpleIntervalJob(new SimpleIntervalJob({ minutes: 5 }, task));
 import { fastifyNodeCron } from '@node-cron/fastify';
 
 await app.register(fastifyNodeCron);
-app.scheduler.schedule('*/5 * * * *', () => pollForData(), { name: 'poll' });
+app.scheduler.schedule('*/5 * * * *', () => pollForData(), { name: 'poll', noOverlap: true });
 ```
 
-Interval jobs map to cron expressions. For sub-minute work, node-cron's 6-field expression has seconds, e.g. `'*/20 * * * * *'` for every 20 seconds.
+Interval jobs map to cron expressions. For sub-minute work, node-cron's 6-field expression has seconds, e.g. `'*/20 * * * * *'` for every 20 seconds. A cron expression fires on the clock (`:00`, `:05`) instead of counting from when the job was added, and `SimpleIntervalJob` prevents overlapping runs by default, which in node-cron is `noOverlap: true`.
 
 ## Next steps
 
