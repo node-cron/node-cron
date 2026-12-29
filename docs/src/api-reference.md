@@ -245,7 +245,7 @@ Gracefully tears down **every** registered task: stops each one, waits for in-pr
 
 | Name      | Type     | Default | Description                                                        |
 | --------- | -------- | ------- | ------------------------------------------------------------------ |
-| `timeout` | `number` | `5000`  | Max time (ms) to wait for executing tasks to finish before destroying them. Tasks that are idle don't wait. |
+| `timeout` | `number` | `5000`  | Max time (ms) to wait for executing tasks to finish before destroying them. Pass `Infinity` to wait until they finish. Tasks that are idle don't wait. |
 
 ```js
 import { shutdown } from 'node-cron';
