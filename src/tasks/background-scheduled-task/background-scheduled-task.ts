@@ -368,8 +368,7 @@ class BackgroundScheduledTask implements ScheduledTask{
             return;
           }
           if (message.type === 'coordinator:complete') {
-            /* v8 ignore next */
-            this.runCoordinator?.onComplete?.(message.key)?.catch?.((err: any) => this.logger.error('Run coordinator onComplete failed', err));
+            void this.handleComplete(message.key);
             return;
           }
 
@@ -603,6 +602,14 @@ class BackgroundScheduledTask implements ScheduledTask{
     }
     /* v8 ignore next */
     this.forkProcess?.send({ type: 'coordinator:result', reqId: message.reqId, allowed, error });
+  }
+
+  private async handleComplete(key: string): Promise<void> {
+    try {
+      await this.runCoordinator?.onComplete?.(key);
+    } catch (err: any) {
+      this.logger.error('Run coordinator onComplete failed', err);
+    }
   }
 
   on(event: TaskEvent, fun: (context: TaskContext) => Promise<void> | void): void {

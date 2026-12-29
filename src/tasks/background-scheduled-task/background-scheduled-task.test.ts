@@ -1410,6 +1410,29 @@ describe('BackgroundScheduledTask', function() {
       await task.destroy();
     });
 
+    it.each(['throws', 'rejects'])('logs a coordinator onComplete that %s', async function (failure) {
+      const error = new Error('lock release failed');
+      const logError = vi.fn();
+      const onComplete = vi.fn(() => {
+        if (failure === 'throws') throw error;
+        return Promise.reject(error);
+      });
+      const task = await startTask({
+        name: 'job', distributed: true,
+        runCoordinator: { shouldRun: () => true, onComplete },
+        logger: { info() {}, warn() {}, debug() {}, error: logError },
+      });
+      try {
+        fakeChildProcess.emit('message', { type: 'coordinator:complete', key: 'job:t' });
+        await Promise.resolve();
+
+        expect(onComplete).toHaveBeenCalledExactlyOnceWith('job:t');
+        expect(logError).toHaveBeenCalledExactlyOnceWith('Run coordinator onComplete failed', error);
+      } finally {
+        await task.destroy();
+      }
+    });
+
     it('replies allowed:false when no coordinator is resolved', async function () {
       // A non-distributed task has no coordinator: a stray request still gets a
       // safe (fail-closed) reply instead of hanging the daemon.
