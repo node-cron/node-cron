@@ -6,6 +6,27 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 <!-- Unreleased changes are staged in the open release-please PR, not here. -->
 
+## [4.7.1](https://github.com/node-cron/node-cron/compare/v4.7.0...v4.7.1) (2026-12-29)
+
+
+### Fixed
+
+* allow a background task to restart from its task:failed listener ([#685](https://github.com/node-cron/node-cron/issues/685)) ([1c1a269](https://github.com/node-cron/node-cron/commit/1c1a269af18906d3004c5ee8751890bdc772ef42))
+* catch synchronous coordinator onComplete errors in background tasks ([#679](https://github.com/node-cron/node-cron/issues/679)) ([c05ad20](https://github.com/node-cron/node-cron/commit/c05ad20ca0f64aa44d412b49ad9bf353c929cf49))
+* reject day-of-month tokens that never occur in the given month ([#683](https://github.com/node-cron/node-cron/issues/683)) ([c367879](https://github.com/node-cron/node-cron/commit/c3678791e93c39dc38983ba2c4692eb81e0cae39))
+* reject month and weekday names in cron steps and occurrences ([#678](https://github.com/node-cron/node-cron/issues/678)) ([9a7ecfd](https://github.com/node-cron/node-cron/commit/9a7ecfd98a4c5c87990f80bf178c986a4504e553))
+* report background runs whose error or result cannot be serialized ([#677](https://github.com/node-cron/node-cron/issues/677)) ([1f8875c](https://github.com/node-cron/node-cron/commit/1f8875c73605c1dc6d7131712b2dbad89d5fcd8d)), refs [#676](https://github.com/node-cron/node-cron/issues/676)
+* settle runs cancelled during maxRandomDelay so coordinators release them ([#673](https://github.com/node-cron/node-cron/issues/673)) ([8b881d2](https://github.com/node-cron/node-cron/commit/8b881d2b165c7e8318bbf66a5aec0a799a41cd53))
+* skip stale distributed coordinator grants after stopping ([#687](https://github.com/node-cron/node-cron/issues/687)) ([d1ca2bb](https://github.com/node-cron/node-cron/commit/d1ca2bb0e334afe0a6a9c421d437d997f645b839))
+* stop the daemon after overlapping background runs finish ([#681](https://github.com/node-cron/node-cron/issues/681)) ([9495566](https://github.com/node-cron/node-cron/commit/949556656bd6ba92b27c91273c959ccedda1b4f2))
+* wait for running tasks in shutdown() with an infinite timeout ([#686](https://github.com/node-cron/node-cron/issues/686)) ([4c40b1a](https://github.com/node-cron/node-cron/commit/4c40b1af3bc65b6718de86aa92119cb3865f7226))
+
+
+### Changed
+
+* drop a redundant in-flight check before killing the daemon ([#712](https://github.com/node-cron/node-cron/issues/712)) ([68c2fbb](https://github.com/node-cron/node-cron/commit/68c2fbb82b9e8fd1e0865bce20d647eac3943fed))
+* track jitter timers and their cancellers in a single map ([#713](https://github.com/node-cron/node-cron/issues/713)) ([ae6adf9](https://github.com/node-cron/node-cron/commit/ae6adf9c6643ddcd79410c8d3ab7097be059fc04))
+
 ## [4.7.0](https://github.com/node-cron/node-cron/compare/v4.6.2...v4.7.0) (2026-12-28)
 
 
