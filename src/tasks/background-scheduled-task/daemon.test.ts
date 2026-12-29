@@ -511,6 +511,24 @@ describe('daemon - register', function () {
     }
   });
 
+  it('counts the runs of a previous daemon toward maxExecutions', async function () {
+    bind();
+    const onMessage = listeners.filter(l => l.event === 'message').pop();
+    const task = await onMessage.fn({
+      command: 'task:start',
+      path: '../../../test-assets/dummy-task.js',
+      cron: '* * * * * *',
+      options: { name: 'restarted-task', maxExecutions: 3 },
+      runCount: 2,
+    });
+
+    try {
+      expect(task.runsLeft()).toBe(1);
+    } finally {
+      task.destroy();
+    }
+  });
+
   it('serializes idle task state in execution:failed after a scheduled failure', async function () {
     messages = [];
     bind();

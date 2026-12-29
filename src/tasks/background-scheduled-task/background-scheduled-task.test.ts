@@ -1678,6 +1678,75 @@ describe('BackgroundScheduledTask', function() {
     });
   });
 
+  describe('maxExecutions', function () {
+    const report = (event: string, state: string, extra: any = {}, execution?: any) => fakeChildProcess.emit('message', {
+      event, ...extra, context: { date: new Date(), task: { state }, execution }
+    });
+    const started = (id: string) => report('execution:started', 'running', {}, { id, reason: 'scheduled' });
+    const finished = (id: string) => report('execution:finished', 'idle', {}, { id, reason: 'scheduled' });
+
+    async function startedTask(maxExecutions: number) {
+      const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js', { maxExecutions });
+      fakeChildProcess.send.mockImplementation((msg: any) => {
+        if (msg.command === 'task:start') report('task:started', 'idle');
+        if (msg.command === 'task:stop') report('task:stopped', 'stopped', { activeRunIds: [] });
+      });
+      await task.start();
+      return task;
+    }
+
+    it('is destroyed when the daemon reaches the limit', async function () {
+      const task = await startedTask(1);
+      const destroyed = vi.fn();
+      task.on('task:destroyed', destroyed);
+
+      started('a');
+      finished('a');
+      report('execution:maxReached', 'idle');
+      report('task:stopped', 'stopped', { activeRunIds: [] });
+      report('task:destroyed', 'destroyed', { activeRunIds: [] });
+
+      expect(task.getStatus()).toBe('destroyed');
+      expect(destroyed).toHaveBeenCalledTimes(1);
+      expect(fakeChildProcess.kill).toHaveBeenCalledTimes(1);
+    });
+
+    it('still kills the daemon when overlapping runs report the limit again', async function () {
+      const task = await startedTask(3);
+      const running = { activeRunIds: ['b', 'c'] };
+
+      ['a', 'b', 'c'].forEach(started);
+      finished('a');
+      report('execution:maxReached', 'idle');
+      report('task:stopped', 'stopped', running);
+      report('task:destroyed', 'destroyed', running);
+
+      report('execution:finished', 'destroyed', {}, { id: 'b', reason: 'scheduled' });
+      report('execution:maxReached', 'destroyed');
+      expect(fakeChildProcess.kill).not.toHaveBeenCalled();
+
+      report('execution:failed', 'destroyed', {}, { id: 'c', reason: 'scheduled' });
+      expect(fakeChildProcess.kill).toHaveBeenCalledTimes(1);
+      expect(task.forkProcess).toBeUndefined();
+    });
+
+    it('hands the runs already done over to the daemon of a restarted task', async function () {
+      const task = await startedTask(3);
+      expect(fakeChildProcess.send).toHaveBeenLastCalledWith(expect.objectContaining({ command: 'task:start', runCount: 0 }));
+
+      started('a');
+      finished('a');
+      // Announced, then cancelled by stop() during its random delay.
+      started('b');
+      await task.stop();
+      expect(task.runsLeft()).toBe(2);
+
+      await task.start();
+      expect(fork).toHaveBeenCalledTimes(2);
+      expect(fakeChildProcess.send).toHaveBeenLastCalledWith(expect.objectContaining({ command: 'task:start', runCount: 1 }));
+    });
+  });
+
   describe('deserializeError', function () {
     it('reconstructs a TypeError from serialized JSON', async function () {
       const task = new BackgroundScheduledTask('* * * * * *', './test-assets/dummy-task.js');

@@ -103,6 +103,13 @@ class BackgroundScheduledTask implements ScheduledTask{
       this.killForkWhenSettled();
       this.stateMachine.changeState('destroyed');
     });
+
+    // The daemon destroys its task once maxExecutions is reached. Keep it alive
+    // until task:destroyed arrives, as destroy() does. Overlapping runs can
+    // report the limit again after that.
+    this.on('execution:maxReached', () => {
+      if (this.stateMachine.state !== 'destroyed') this.awaitingDestroy = true;
+    });
   }
 
   getNextRun(): Date | null {
@@ -401,8 +408,11 @@ class BackgroundScheduledTask implements ScheduledTask{
           // waited for before killing the daemon, even if it was announced and
           // then cancelled during its random delay.
           if (message.activeRunIds) {
-            for (const id of this.inFlight.keys()) {
-              if (!message.activeRunIds.includes(id)) this.inFlight.delete(id);
+            for (const [id, run] of this.inFlight) {
+              if (message.activeRunIds.includes(id)) continue;
+              this.inFlight.delete(id);
+              // It never executed, so it does not count toward maxExecutions.
+              if (run.reason === 'scheduled') this.runCount--;
             }
           }
 
@@ -432,7 +442,9 @@ class BackgroundScheduledTask implements ScheduledTask{
           command: 'task:start',
           path: this.taskPath,
           cron: this.cronExpression,
-          options: serializableOptions(this.options)
+          options: serializableOptions(this.options),
+          // A new daemon must not start maxExecutions over.
+          runCount: this.runCount
         });
       } catch (error) {
         failStart(error as Error);
