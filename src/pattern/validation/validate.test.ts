@@ -175,6 +175,18 @@ describe('complete symbolic names', () => {
             expect(validateDetailed(expression).valid).toBe(false);
         }
     );
+    it.each(['0 0 1 */Feb *', '0 0 1 Jan-Jun/March *', '0 0 * * */Tue', '0 0 * * Mon#Friday'])(
+        'rejects a name in a numeric step or occurrence in %s', (expression) => {
+            expect(validateDetailed(expression).valid).toBe(false);
+            expect(() => validate(expression)).toThrow();
+        }
+    );
+    it.each(['0 0 1 Jan-Jun/2 *', '0 0 * * Mon-Fri/2', '0 0 * * Mon#2,FriL'])(
+        'keeps names with numeric steps and occurrences in %s', (expression) => {
+            expect(validateDetailed(expression).valid).toBe(true);
+            expect(() => validate(expression)).not.toThrow();
+        }
+    );
     it.each(['0 0 1 Jan,Feb *', '0 0 1 Jan-Mar *', '0 0 * * Mon-Fri', '0 0 * * Mon#2', '0 0 * * FriL'])(
         'keeps supported names in %s', (expression) => {
             expect(() => validate(expression)).not.toThrow();
