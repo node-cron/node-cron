@@ -186,9 +186,7 @@ class BackgroundScheduledTask implements ScheduledTask{
     this.killPending = true;
 
     // Runs can overlap, so keep listening until the last one settles.
-    const onSettled = () => {
-      if (this.inFlight.size === 0) this.killForkWhenSettled();
-    };
+    const onSettled = () => this.killForkWhenSettled();
 
     this.on('execution:finished', onSettled);
     this.on('execution:failed', onSettled);
