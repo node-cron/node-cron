@@ -96,6 +96,33 @@ describe('daemon - register', function () {
     task.destroy();
   });
 
+  it('releases the lease of a run stopped during its random delay', async function () {
+    messages = [];
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    bind();
+    const onMessage = listeners.filter(l => l.event === 'message').pop();
+    const task: any = await onMessage.fn({
+      command: 'task:start',
+      path: '../../../test-assets/dummy-task.js',
+      cron: '* * * * * *',
+      options: { name: 'distributed-task', distributed: true, maxRandomDelay: 60000 },
+    });
+
+    const ask = await waitFor(() => messages.find(m => m?.type === 'coordinator:shouldRun'));
+    listeners
+      .filter(l => l.event === 'message')
+      .forEach(l => l.fn({ type: 'coordinator:result', reqId: ask.reqId, allowed: true }));
+    await waitFor(() => messages.find(m => m.event === 'execution:started'));
+
+    task.stop();
+    const complete = await waitFor(() => messages.find(m => m?.type === 'coordinator:complete'));
+
+    expect(complete?.key).toBe(ask.key);
+    expect(messages.find(m => m.event === 'execution:finished')).toBeUndefined();
+    task.destroy();
+    random.mockRestore();
+  });
+
   it('exits when the parent disconnects (does not linger as an orphan)', function () {
     const realExit = process.exit;
     let exitedWith: number | undefined;

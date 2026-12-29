@@ -78,7 +78,7 @@ describe('scheduler/runner unref', function () {
       origStart();
       // Poll until the jitter timeout is set, then check hasRef
       const check = () => {
-        const [jt] = (runner as any).jitterTimeouts;
+        const [jt] = (runner as any).jitterTimeouts.keys();
         if (jt) {
           jitterUnrefed = !jt.hasRef();
         }
@@ -112,7 +112,7 @@ describe('scheduler/runner unref', function () {
     runner.start = function () {
       origStart();
       setTimeout(() => {
-        const [jt] = (runner as any).jitterTimeouts;
+        const [jt] = (runner as any).jitterTimeouts.keys();
         if (jt) {
           expect(jt.hasRef()).toBe(false);
           runner.setUnref(false);
@@ -155,7 +155,7 @@ describe('scheduler/runner unref', function () {
     runner.start = function () {
       origStart();
       setTimeout(() => {
-        const [jt] = (runner as any).jitterTimeouts;
+        const [jt] = (runner as any).jitterTimeouts.keys();
         if (jt) {
           runner.setUnref(true);
           jitterUnrefed = !jt.hasRef();

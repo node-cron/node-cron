@@ -68,12 +68,9 @@ export class Runner {
 
   heartBeatTimeout?: NodeJS.Timeout;
   // Runs can wait on their random delay at the same time when maxRandomDelay is
-  // longer than the interval, so every pending timer has to be tracked.
-  private jitterTimeouts = new Set<NodeJS.Timeout>();
-  // Settles the promise a jitter-waiting run is parked on when stop() cancels
-  // its timer, so the run (and any coordinator lease it holds) can finish
-  // instead of hanging forever on a timer that will never fire.
-  private jitterCancellers = new Map<NodeJS.Timeout, () => void>();
+  // longer than the interval, so every pending timer has to be tracked, along
+  // with what settles its wait if stop() cancels it.
+  private jitterTimeouts = new Map<NodeJS.Timeout, () => void>();
   logger: Logger;
   onMissedExecution: OnFn;
   onOverlap: OnFn;
@@ -244,18 +241,15 @@ export class Runner {
       // avoidable drift to every execution).
       const randomDelay = Math.floor(Math.random() * this.maxRandomDelay);
       if (randomDelay > 0) {
-        const cancelled = await new Promise<boolean>(resolve => {
+        await new Promise<void>(resolve => {
           const jitterTimeout = setTimeout(() => {
             this.jitterTimeouts.delete(jitterTimeout);
-            this.jitterCancellers.delete(jitterTimeout);
             /* v8 ignore next */
-            execute().then(() => resolve(false), () => resolve(false));
+            execute().then(() => resolve(), () => resolve());
           }, randomDelay);
-          this.jitterTimeouts.add(jitterTimeout);
-          this.jitterCancellers.set(jitterTimeout, () => resolve(true));
+          this.jitterTimeouts.set(jitterTimeout, resolve);
           if (this.unref) jitterTimeout.unref();
         });
-        if (cancelled) return;
       } else {
         await execute();
       }
@@ -329,12 +323,11 @@ export class Runner {
     // Forget it, or it would block every run after a restart when noOverlap
     // is set.
     if (this.jitterTimeouts.size > 0) this.lastExecution = undefined;
-    for (const jitterTimeout of this.jitterTimeouts) {
+    for (const [jitterTimeout, cancel] of this.jitterTimeouts) {
       clearTimeout(jitterTimeout);
-      this.jitterCancellers.get(jitterTimeout)?.();
+      cancel();
     }
     this.jitterTimeouts.clear();
-    this.jitterCancellers.clear();
   }
   
   /**
@@ -374,7 +367,7 @@ export class Runner {
       if (value) this.heartBeatTimeout.unref();
       else this.heartBeatTimeout.ref();
     }
-    for (const jitterTimeout of this.jitterTimeouts) {
+    for (const jitterTimeout of this.jitterTimeouts.keys()) {
       if (value) jitterTimeout.unref();
       else jitterTimeout.ref();
     }
