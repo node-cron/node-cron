@@ -85,11 +85,21 @@ function sendEvent(event: TaskEvent, context: TaskContext, extra?: { activeRunId
   }
 
   /* v8 ignore next */
-  if (process.send) process.send(message);
+  if (!process.send) return;
+
+  try {
+    process.send(message);
+  } catch {
+    // The IPC channel only carries JSON, so send() throws on a result with a
+    // circular reference or a BigInt. The run still finished: report it without
+    // its result, or the parent would wait for it forever.
+    delete message.context.execution?.result;
+    process.send(message);
+  }
 }
 
 function serializeError(err: Error) {
-  const plain = {
+  const plain: any = {
     name:    err.name,
     message: err.message,
     stack:   err.stack,
@@ -100,7 +110,26 @@ function serializeError(err: Error) {
         return acc;
       }, {})
   };
-  return JSON.stringify(plain);
+
+  try {
+    return JSON.stringify(plain);
+  } catch {
+    // An HTTP client error usually carries its request and response, which have
+    // circular references. Drop only the properties that cannot be serialized.
+    for (const key of Object.keys(plain)) {
+      if (!isSerializable(plain[key])) delete plain[key];
+    }
+    return JSON.stringify(plain);
+  }
+}
+
+function isSerializable(value: unknown): boolean {
+  try {
+    JSON.stringify(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function safelySerializeContext(context: TaskContext): TaskContext {
