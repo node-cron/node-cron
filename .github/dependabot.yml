@@ -1,7 +1,7 @@
 version: 2
 
-# One pull request a month with every update. Majors listed under ignore need
-# work before they can be adopted.
+# One pull request a month. npm majors are ignored, since one that breaks would
+# block every other update: adopt them by hand, one at a time.
 multi-ecosystem-groups:
   dependencies:
     schedule:
@@ -20,13 +20,7 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
     ignore:
-      # typescript-eslint does not support TypeScript 7 yet.
-      - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
-      # Vitest 5 requires Node 22.12, and the package supports Node 20.
-      - dependency-name: vitest
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@vitest/coverage-v8"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
@@ -37,6 +31,9 @@ updates:
       docs-security:
         applies-to: security-updates
         patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
