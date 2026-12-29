@@ -507,6 +507,23 @@ describe('BackgroundScheduledTask', function() {
       expect(task.isExecuting()).toBe(false);
     });
 
+    it('can restart from a task:failed listener', async function(){
+      const task = await startedTask();
+      const replacement = Object.assign(new EventEmitter(), { send: vi.fn(), kill: vi.fn() });
+      vi.mocked(fork).mockReturnValue(replacement as any);
+
+      const restarted = new Promise<void>(resolve => {
+        task.once('task:failed', () => resolve(task.start()));
+      });
+      fakeChildProcess.emit('exit', 1, null);
+
+      expect(fork).toHaveBeenCalledTimes(2);
+      replacement.emit('message', { event: 'task:started', context: { date: new Date() } });
+      await restarted;
+      expect(task.getStatus()).toBe('idle');
+      expect(task.forkProcess).toBe(replacement);
+    });
+
     it('start() re-forks successfully after a spontaneous death', async function(){
       const task = await startedTask();
 
