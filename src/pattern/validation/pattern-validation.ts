@@ -143,18 +143,37 @@ const MAX_DAYS_IN_MONTH: Record<number, number> = {
 };
 
 /**
- * Whether every listed day-of-month exceeds the max day of every listed
- * month, i.e. the combination can never occur in any year (e.g. day 30 with
- * month February). Skipped when a day-of-month entry is a date-dependent
- * token (`L`, `nW`, `LW`, `L-n`) since those always resolve to a real day.
+ * Whether a day-of-month entry can resolve to a real day in a month of `maxDay`
+ * days. `L` and `LW` always do. `nW` needs day `n` to exist, and `L-n` needs
+ * more than `n` days in the month.
+ *
+ * @param {number|string} day The executable day-of-month entry.
+ * @param {number} maxDay The last day the month can ever reach.
+ * @returns {boolean}
+ */
+function canOccur(day, maxDay) {
+    if (typeof day === 'number') return day <= maxDay;
+
+    const weekday = DAY_OF_MONTH_W_TOKEN.exec(day);
+    if (weekday) return weekday[1] === 'L' || parseInt(weekday[1], 10) <= maxDay;
+
+    const offset = DAY_OF_MONTH_OFFSET_TOKEN.exec(day);
+    if (offset) return parseInt(offset[1], 10) < maxDay;
+
+    return true;
+}
+
+/**
+ * Whether no listed day-of-month can occur in any listed month, i.e. the
+ * combination can never match in any year (e.g. day 30 with month February, or
+ * `31W` with April).
  *
  * @param {(number|string)[]} days The executable day-of-month expression.
  * @param {number[]} months The executable month expression.
  * @returns {boolean}
  */
 function isImpossibleDayOfMonth(days, months) {
-    if (days.some((day) => typeof day !== 'number')) return false;
-    return !months.some((month) => days.some((day) => day <= MAX_DAYS_IN_MONTH[month]));
+    return !months.some((month) => days.some((day) => canOccur(day, MAX_DAYS_IN_MONTH[month])));
 }
 
 /**
