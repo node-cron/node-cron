@@ -35,6 +35,7 @@ export class InlineScheduledTask implements ScheduledTask {
   timezone?: string;
   logger: Logger;
   suppressMissedWarning: boolean;
+  private destroying = false;
   // The last actual execution. Recorded when a run really finishes or fails,
   // keyed off the execution's own timestamps rather than the tick that armed it.
   private _lastRun: LastRun | null = null;
@@ -190,8 +191,7 @@ export class InlineScheduledTask implements ScheduledTask {
   }
 
   start(): void {
-    // A destroyed task has no runner to arm; treat it as a safe no-op.
-    if(this.stateMachine.state === 'destroyed') return;
+    if (this.destroying || this.stateMachine.state === 'destroyed') return;
 
     if(this.runner.isStopped()){
       this.runner.start();
@@ -229,10 +229,17 @@ export class InlineScheduledTask implements ScheduledTask {
   }
   
   destroy(): void {
-    if (this.stateMachine.state === 'destroyed') return;
+    if (this.destroying || this.stateMachine.state === 'destroyed') return;
 
-    this.stop();
-    this.stateMachine.changeState('destroyed');
+    // stop() calls task:stopped listeners synchronously. They still see
+    // 'stopped', but must not restart the runner or destroy the task twice.
+    this.destroying = true;
+    try {
+      this.stop();
+      this.stateMachine.changeState('destroyed');
+    } finally {
+      this.destroying = false;
+    }
     this.emit('task:destroyed', this.createContext(new Date()));
   }
   
