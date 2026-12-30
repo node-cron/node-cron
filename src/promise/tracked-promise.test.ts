@@ -77,4 +77,71 @@ describe('Tracked Promise', function(){
     });
     expect(p.getState()).toBe('pending')
   });
+
+  it('sets the state to rejected when the executor throws', async function(){
+    const p = new TrackedPromise(() => { throw new Error('executor error') });
+    p.catch(() => {});
+    expect(p.getState()).toBe('rejected');
+    expect(p.getError().message).toBe('executor error');
+    await expect(p.getPromise()).rejects.toThrow('executor error');
+  });
+
+  it('sets the state to rejected when an async executor throws', async function(){
+    const p = new TrackedPromise(async () => { throw new Error('async executor error') });
+    p.catch(() => {});
+    await expect(p.getPromise()).rejects.toThrow('async executor error');
+    expect(p.getState()).toBe('rejected');
+    expect(p.getError().message).toBe('async executor error');
+  });
+
+  it('keeps the first settlement when resolve and reject are both called', async function(){
+    const p = new TrackedPromise<string>((resolve, reject) => {
+      resolve('promise run');
+      reject(new Error('too late'));
+    });
+    expect(p.getState()).toBe('fulfilled');
+    expect(p.getValue()).toBe('promise run');
+    await expect(p.getPromise()).resolves.toBe('promise run');
+
+    const q = new TrackedPromise<string>((resolve, reject) => {
+      reject(new Error('promise error'));
+      resolve('too late');
+    });
+    q.catch(() => {});
+    expect(q.getState()).toBe('rejected');
+    expect(q.getError().message).toBe('promise error');
+    await expect(q.getPromise()).rejects.toThrow('promise error');
+  });
+
+  it('stays pending while a resolved thenable is pending, then follows it', async function(){
+    let settle: (value: string) => void = () => {};
+    const p = new TrackedPromise<string>((resolve) => {
+      resolve(new Promise<string>((r) => { settle = r; }) as unknown as string);
+    });
+    expect(p.getState()).toBe('pending');
+    settle('promise run');
+    await expect(p.getPromise()).resolves.toBe('promise run');
+    expect(p.getState()).toBe('fulfilled');
+    expect(p.getValue()).toBe('promise run');
+
+    const q = new TrackedPromise<string>((resolve) => {
+      resolve(Promise.reject(new Error('thenable error')) as unknown as string);
+    });
+    q.catch(() => {});
+    expect(q.getState()).toBe('pending');
+    await expect(q.getPromise()).rejects.toThrow('thenable error');
+    expect(q.getState()).toBe('rejected');
+    expect(q.getError().message).toBe('thenable error');
+  });
+
+  it('rejects when a resolved thenable has a throwing then getter', async function(){
+    const evil = {};
+    Object.defineProperty(evil, 'then', { get() { throw new Error('then getter error'); } });
+    const p = new TrackedPromise<string>((resolve) => {
+      resolve(evil as unknown as string);
+    });
+    p.catch(() => {});
+    expect(p.getState()).toBe('rejected');
+    await expect(p.getPromise()).rejects.toThrow('then getter error');
+  });
 });
