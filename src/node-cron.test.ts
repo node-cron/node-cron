@@ -2,6 +2,7 @@ import { fork } from 'child_process';
 import { EventEmitter } from 'events';
 import { pathToFileURL } from 'url';
 import path from 'path';
+import { runInNewContext } from 'node:vm';
 import cron, { solvePath } from './node-cron';
 import { InlineScheduledTask } from './tasks/inline-scheduled-task';
 
@@ -325,6 +326,16 @@ describe('node-cron', function() {
         expect(task).toBeDefined();
         expect(task.id).toBeDefined();
         expect(task.getStatus()).toBe('stopped');
+      });
+
+      it('executes a callback created in another VM context', async function() {
+        const callback = runInNewContext('() => 42');
+        const task = cron.createTask('* * * * *', callback);
+        try {
+          await expect(task.execute()).resolves.toBe(42);
+        } finally {
+          task.destroy();
+        }
       });
 
       it('creates an inline task with name', function() {
